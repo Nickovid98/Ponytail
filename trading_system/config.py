@@ -81,6 +81,10 @@ MIN_ORDER_GAP_S = _f("MIN_ORDER_GAP_S", 60 if BROKER == "topstepx" else 0)  # es
 # llegar a CAPITAL, como en el backtest) y nace otra que hereda lo aprendido. 0 = desactivado.
 PROP_MAX_LOSS_USD = _f("PROP_MAX_LOSS_USD", 0)
 FUNDED = PROP_MAX_LOSS_USD > 0
+# Para que los bots no se queden apagados (los dos los pone el lanzador): la app enciende el motor al abrirse, y
+# Windows no se suspende por inactividad mientras el motor corre.
+ENGINE_AUTOSTART = _s("ENGINE_AUTOSTART", "false").lower() not in _FALSE
+KEEP_AWAKE = _s("KEEP_AWAKE", "false").lower() not in _FALSE
 
 # --- Acciones de EE. UU. (precios de Yahoo; solo simulación) ----------------
 # Un símbolo sin "/" (NVDA, MSFT...) es una acción. Opera en la sesión regular de Nueva York con velas de 1 h

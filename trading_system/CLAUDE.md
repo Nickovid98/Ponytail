@@ -52,7 +52,7 @@ app orb backtest alpaca topstepx funded fx scenarios public prop`. Solo `backtes
 | Archivo | Qué hay | Puntos de entrada |
 |---|---|---|
 | `config.py` | toda la configuración (entorno y `.env`) y las negativas de seguridad al arrancar | `BROKER`, `STRATEGY`, `PROP_*`, `FUNDED`, `STOCK_*`, `STOCKS` |
-| `main.py` | orquestador asyncio; `--child` es el motor que lanza la app | `run_agent`, `boss_loop`, `alive_loop`, `_main` |
+| `main.py` | orquestador asyncio; `--child` es el motor que lanza la app (sola con `ENGINE_AUTOSTART`) | `run_agent`, `boss_loop`, `alive_loop`, `_main`, `stay_awake` |
 | `agents/__init__.py` | `Signal`, el contrato de los bots, y `AGENT_LABELS` | |
 | `agents/{smc,wyckoff,sentiment,historian,macro}_agent.py` | cinco de los seis bots; solo `macro` llama a Claude | `run`, `analyze` |
 | `agents/scenario_agent.py` | el sexto: 10.000 escenarios por activo y vota por las 5 mejores apuestas (no va en el backtest) | `rank`, `simulate`, `outcomes` |

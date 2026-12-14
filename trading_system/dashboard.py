@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pandas as pd
@@ -162,6 +163,14 @@ def engine_switch() -> None:
         if config.PAPER_TRADING and trade_logger.open_trades():
             st.caption("Hay posiciones simuladas abiertas: si apagas el motor, nadie vigila su stop.")
     else:
+        # ENGINE_AUTOSTART: el motor arranca solo la primera vez que se abre la app; si luego se apaga desde aquí,
+        # no vuelve a arrancar hasta que se pulse el botón.
+        # ponytail: arranca con la primera visita (el lanzador abre el navegador). Techo: sin ninguna pestaña abierta
+        # no arranca.
+        with procs().setdefault("lock", threading.Lock()):
+            if config.ENGINE_AUTOSTART and "engine" not in procs():
+                st.session_state["starting"] = time.time()
+                procs()["engine"] = p = spawn(["main.py", "--child"], MOTOR_LOG, stdin=subprocess.PIPE)
         starting = time.time() - st.session_state.get("starting", 0) < 15 and (p is None or p.poll() is None)
         st.info("Motor arrancando…" if starting else "Motor apagado")
         if st.button("▶ Encender motor", type="primary", width="stretch", disabled=starting):

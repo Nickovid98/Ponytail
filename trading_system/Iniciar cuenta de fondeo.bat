@@ -7,6 +7,8 @@ rem Son las reglas de las simulaciones de cuenta fondeada (ESTADO.md): 200 de ri
 rem diaria de 1.000 con kill switch al 75 por ciento, y la cuenta se pierde al caer 2.000 bajo su mejor cierre
 rem diario; entonces nace otra que hereda lo aprendido. Acciones con velas de 1 hora, como en esas simulaciones;
 rem cripto con las del motor (5 min para SMC, 15 min para el stop). Su historial va aparte, en trades_fondeo.db.
+rem El motor arranca solo al abrirse la app, y mientras corre Windows no se suspende por inactividad (la pantalla
+rem si se apaga). Para que el PC pueda dormirse, cambia KEEP_AWAKE a False.
 set "PAPER_TRADING=True"
 set "BROKER=ccxt"
 set "EXCHANGE_ID=binanceusdm"
@@ -40,5 +42,7 @@ set "DECISION_THRESHOLD=0.25"
 set "MIN_AGENTS=3"
 set "COOLDOWN_S=900"
 set "APP_PORT=8502"
+set "ENGINE_AUTOSTART=True"
+set "KEEP_AWAKE=True"
 set "APP_TITLE=Mesa de bots - cuenta de fondeo"
 call "%~dp0Iniciar.bat"

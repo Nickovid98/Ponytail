@@ -254,7 +254,11 @@ podrían replicar en una cuenta de Alpaca.
 
 `Iniciar cuenta de fondeo.bat` arranca la app y el motor con estas reglas, que
 mandan sobre `.env` solo en esa ventana (son las de las simulaciones de cuenta
-fondeada de `ESTADO.md`):
+fondeada de `ESTADO.md`). El motor se enciende solo al abrirse la app
+(`ENGINE_AUTOSTART`), y mientras corre Windows no se suspende por inactividad
+(`KEEP_AWAKE`; la pantalla sí se apaga). Eso no evita que se apague si cierras la
+ventana negra, apagas o reinicias el PC: entonces hay que volver a abrir el
+lanzador.
 
 | Regla | Valor |
 |---|---|
@@ -307,8 +311,11 @@ Topstep el euro es el futuro M6E o 6E y se pone en `SYMBOLS` tal cual (sin proba
 contra el servicio real).
 
 **Relevo de cuenta.** La cuenta se pierde la primera vez que toca el suelo, aunque
-el precio rebote después: se cierra todo (mientras quede algo sin cerrar no se
-abre nada), la cuenta queda anotada y nace otra con 50.000 que hereda lo
+el precio rebote después. También se da por perdida si, sin nada abierto, le
+queda hasta el suelo menos que el riesgo de una operación: la regla de margen ya
+no la dejaría abrir nada y se quedaría parada para siempre (le pasó a la cuenta 1
+el 09-12, a 2,76 de su suelo). Entonces se cierra todo (mientras quede algo sin
+cerrar no se abre nada), la cuenta queda anotada y nace otra con 50.000 que hereda lo
 aprendido y corrige una causa, con el mismo diagnóstico que el backtest
 (`--lineage`): stop más ancho, más acuerdo exigido, veto al par activo/lado que
 más perdió o menos riesgo. El acuerdo y el riesgo nuevos quedan en Ajustes,

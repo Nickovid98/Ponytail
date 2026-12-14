@@ -105,6 +105,16 @@ async def optimizer_loop() -> None:
         await asyncio.sleep(3600)
 
 
+def stay_awake() -> bool:
+    """KEEP_AWAKE en Windows: pide que el equipo no se suspenda por inactividad mientras viva este hilo (el del
+    motor). No cambia la configuración de energía, se anula sola al cerrarse el motor y la pantalla sí se apaga."""
+    # ponytail: techo, no evita apagar ni reiniciar (Windows Update), ni suspender a mano o al cerrar la tapa.
+    if not config.KEEP_AWAKE or sys.platform != "win32":
+        return False
+    import ctypes
+    return bool(ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001))  # CONTINUOUS | SYSTEM_REQUIRED
+
+
 async def main(once: bool = False) -> None:
     engine = db.get_state("engine")
     if engine and time.time() - engine["ts"] < 20:
@@ -112,6 +122,8 @@ async def main(once: bool = False) -> None:
         raise SystemExit("Ya hay un motor en marcha. Apágalo desde la app, o espera 20 segundos si se cerró mal.")
     db.set_state("engine", {"pid": os.getpid(), "ts": time.time()})
     db.del_state("ctl:engine")  # una orden de parada vieja no apaga un motor nuevo
+    if not once and stay_awake():
+        log.info("Windows no se suspenderá por inactividad mientras el motor esté encendido (KEEP_AWAKE).")
     try:
         await _main(once)
     finally:

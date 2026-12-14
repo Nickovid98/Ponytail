@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Actualizado el 27-11-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 13-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
@@ -23,6 +23,10 @@ Actualizado el 27-11-2026. Quien cierre una tarea actualiza este archivo en el m
   (perdió más en cripto; se quitó).
 - **Activado el 23-11 (simulación).** El bot Macro veta entradas 30 minutos antes y después de cada anuncio de la
   Reserva Federal y de cada IPC y dato de empleo de la BLS. Se encendió el motor de la cuenta de fondeo.
+- **Bots encendidos (09 a 13-12).** El motor de la cuenta de fondeo corre sin parar desde el 09-12: arranca solo al
+  abrir el lanzador y Windows no se suspende mientras corre. La cuenta 1 se dio por perdida (estaba parada a 2,76 de
+  su suelo) y la 2, que exige más acuerdo, no ha abierto nada en cuatro días. La revisión del motor y la búsqueda de
+  mejoras se agotaron tres veces por el límite de uso; el 13-12 se relanzaron en la nube.
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
@@ -72,7 +76,9 @@ abierto de un día anterior se cierra en la apertura siguiente; comisión de acc
 por lado, acciones enteras, y el stop que salta con un hueco se ejecuta donde abrió la vela; el día operativo
 (límite diario y mejor cierre) es el día UTC, como ya lo era en cripto; entra primero la señal más fuerte cuando no
 hay hueco para todas; y no se abre nada cuyo stop, sumado al de lo abierto, pase de lo que queda hasta el kill
-switch o el suelo (esto último no lo hace el backtest).
+switch o el suelo (esto último no lo hace el backtest). Desde el 09-12, una cuenta sin nada abierto a la que le
+queda hasta el suelo menos que el riesgo de una operación se da por perdida: con esa regla ya no podía operar ni
+perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
 
 ## Esperando respuesta del usuario
 
@@ -92,6 +98,8 @@ switch o el suelo (esto último no lo hace el backtest).
    `.claude/skills/README.md`.
 7. ¿Mantener EUR/USD, GBP/USD y JPY/USD en la cuenta de fondeo simulada? Las pidió el 26-11 y en la prueba del 27-11
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
+8. ¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows? Hoy, si el PC se reinicia (por ejemplo con
+   Windows Update), los bots se quedan apagados hasta que alguien lo vuelva a abrir.
 
 ## Examen del bot de escenarios (19-11, escrito antes de ver ningún resultado)
 
@@ -676,6 +684,61 @@ lanzarlas.
   - **Balance de las tres rondas:** 9 ideas publicadas, 39 variantes y ninguna con ventaja demostrada después de
     costes.
 
+## Bots encendidos otra vez, cuenta sin margen y mejoras en la nube (09 a 13-12)
+
+Petición del usuario: "prende los bots otra vez, si ves algo en github para mejorar, usalo, y mejora lo que
+consideres". Después: "necesito que pongas todo esto en la nube y vuelvas a intentarlo, además averigua todo lo nuevo
+y mejor que hay para optimizar la plataforma de gesstion de bots".
+
+**Por qué estaban apagados.** El motor se paró el 28-11 a las 19:58 ("Motor apagado desde la app", con errores de
+red justo antes): se cerró la app o el PC se durmió o apagó. El 09-12 se encendió a las 14:55, se reinició a las
+15:15 (no quedó rastro de quién lo hizo) y se apagó con el PC, que se reinició a las 19:38.
+
+**Cuenta 1 parada para siempre.** Una operación de GBP/USD perdió 164,49 (09-12, 15:16) y dejó la cuenta 1 en
+49.133,79, a 2,76 de su suelo (49.131,03). La regla de margen no deja abrir nada cuyo stop pase del suelo, así que no
+podía operar; y como el saldo no se movía, tampoco tocaba el suelo ni nacía la cuenta 2. Arreglo: si la cuenta no
+tiene nada abierto y le queda hasta el suelo menos que el riesgo de una operación, se da por perdida y nace la
+siguiente (`agents/boss_agent.py` `tick`; el aviso dice "le quedaban X hasta su suelo"). `selfcheck.py funded` lo
+cubre y detecta las tres roturas probadas (sin la regla, sin esperar a lo abierto, umbral doble).
+
+**Que no se apaguen solos.** `Iniciar cuenta de fondeo.bat` pone ahora `ENGINE_AUTOSTART=True` (la app enciende el
+motor la primera vez que se abre; si se apaga desde la app no vuelve a arrancar solo) y `KEEP_AWAKE=True` (mientras
+el motor corre, Windows no se suspende por inactividad; no cambia la configuración de energía y se anula al cerrar
+el motor). Ninguna de las dos evita que se apague al cerrar la ventana negra, apagar o reiniciar el PC.
+
+**Comprobado en el PC del usuario.** El 09-12 se cerró la app y se abrió otra vez el lanzador sin pulsar nada: el
+motor arrancó solo (20:38:15), avisó de que Windows no se suspendería y a las 20:38:21 dio por perdida la cuenta 1
+(34 operaciones, -866,21) y nació la cuenta 2 con la lección "señales sin acierto claro: exige más acuerdo, umbral a
+0.3". El 13-12 seguía encendido, sin reinicios.
+
+**La cuenta 2 no opera.** En cuatro días (dos de bolsa; cripto y divisas todo el tiempo) no abrió nada: el jefe pide
+ahora un acuerdo de 0,30 y las reglas aprendidas restan de 15 a 30 puntos a las señales más fuertes (por ejemplo
+"SMC LONG 43 · [reglas -30]"). Cada relevo sube el umbral (en la prueba, 0,35, 0,40 y 0,45), así que la cadena de
+cuentas tiende a no operar nunca. No se ha tocado: si eso es lo que se quiere se decide con el backtest, no con unos
+días en vivo.
+
+**La batería y la codificación.** `selfcheck.py funded` fallaba si quien lo lanza tiene `PYTHONIOENCODING=utf-8`: el
+aviso "límite diario" llegaba con otra codificación. La comprobación pide ahora UTF-8 a los dos lados y pasa con y
+sin esa variable; la batería entera pasa.
+
+**Revisión del motor y búsqueda en GitHub: agotadas por el límite de uso.** Los dos workflows (revisión en tres
+frentes y búsqueda en cinco áreas) chocaron tres veces con el límite de 5 horas del plan Pro, y cada vez cada agente
+volvía a empezar de cero: unos 5,7 millones de tokens sin ningún resultado. Lo que llegaron a mirar queda como pista:
+- TopstepX: la documentación de ProjectX dice que los ticks del stop van en negativo al comprar ("Ticks should be
+  less than zero when longing") y projectx-rs 9.0 documenta ese signo y el Auto OCO. Clientes de referencia:
+  TexasCoding/project-x-py, SharurTrading/projectx-rs, johnamcruz/projectx-mcp, rundef/projectx-api.
+- Plataformas: freqtrade (análisis de mirar al futuro y de indicadores recursivos, protecciones como StoplossGuard y
+  CooldownPeriod), NautilusTrader (modelos de llenado), Jesse, Lean.
+- Datos: Massive (antes Polygon) da gratis 2 años de velas de 1 minuto a 5 peticiones por minuto, con clave;
+  binance-public-data, Dukascopy para divisas, Tiingo, Alpha Vantage, IEX HIST.
+- Estrategias publicadas con réplicas: momento intradía (Gao, Han, Li y Zhou 2018), "noise area" (Zarattini, Aziz y
+  Barbon 2024), reversión de fin de día (Baltussen, Da y Soebhag), fixings de divisas (Krohn, Mueller y Whelan 2024),
+  estacionalidad horaria en cripto.
+
+El 13-12 los dos quedaron en el repositorio (`.claude/workflows/revisar-motor.js` y `buscar-mejoras.js`), con un tope
+de llamadas por agente para que quepan en el plan, y se relanzaron en una sesión en la nube, que deja su resultado en
+su propia rama.
+
 ## Pendientes, por orden
 
 Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde la nube fue imposible.
@@ -686,6 +749,9 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1b. **La cuenta de fondeo simulada en vivo.** Dejarla correr. Con pocas semanas no dice nada a favor ni en contra
    (regla 5 de "Investigar estrategias"); lo honesto es compararla con lo ya simulado, que perdió dinero. Mezcla
    cripto y acciones en una cuenta y no tiene un backtest igual.
+1c. **Lo que corre en la nube desde el 13-12** (revisión del motor y búsqueda de mejoras). Cuando termine, su rama
+   se trae a esta con permiso del usuario y se reinicia la app de la cuenta de fondeo para que el motor use el
+   código nuevo.
 2. **Aclarar el objetivo** (respuesta 2) antes de tocar nada de estrategia.
 3. **Prueba de "acciones en juego"**, solo si el usuario la elige y aporta claves de una cuenta paper de Alpaca.
    Falta un cargador de velas de acciones de Alpaca (5 minutos, dos años o más, universo amplio) y elegir cada
@@ -971,3 +1037,10 @@ del usuario.
     - Resultado: copiar a políticos y fondos, descartado en el entrenamiento; los bots en divisas pierden; el relevo
       con pruebas perdió más en cripto y se quitó.
     - El disco C: del PC estaba lleno; con permiso del usuario se borró `C:\Autodesk\WI` (37 GB de instaladores).
+21. **09 a 13-12, bots encendidos y mejoras en la nube.** "prende los bots otra vez, si ves algo en github para
+    mejorar, usalo, y mejora lo que consideres" y "necesito que pongas todo esto en la nube y vuelvas a intentarlo,
+    además averigua todo lo nuevo y mejor que hay para optimizar la plataforma de gesstion de bots".
+    - El motor arranca solo con la app (`ENGINE_AUTOSTART`) y Windows no se suspende mientras corre (`KEEP_AWAKE`).
+    - Una cuenta sin margen se da por perdida en vez de quedarse parada (`selfcheck.py funded`).
+    - La revisión del motor y la búsqueda de mejoras, agotadas por el límite de uso, se relanzaron en la nube con los
+      workflows de `.claude/workflows/`.

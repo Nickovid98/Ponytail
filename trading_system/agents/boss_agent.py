@@ -113,6 +113,12 @@ class BossAgent:
             db.set_state(f"start_equity:{mode}", start := total)
 
         fund = self._fund(new_day, total) if config.FUNDED else None
+        if fund and not fund.get("lost") and not trade_logger.open_trades() \
+                and self._floor(fund) < total < self._floor(fund) + total * config.RISK_PER_TRADE_PCT / 100:
+            # Sin nada abierto y con menos hasta el suelo que el riesgo de una operación, el margen (abajo) no deja
+            # abrir nada y el saldo ya no puede tocar el suelo: la cuenta se da por perdida en vez de quedarse parada.
+            fund["lost"] = {"ts": time.time(), "total": total, "floor": self._floor(fund), "spent": True}
+            db.set_state("fund", fund)
         if fund and (fund.get("lost") or total <= self._floor(fund)):
             if await self._relevo(fund, total, today):
                 equity, floating, marks = await self.broker.equity(), 0.0, {}
@@ -225,9 +231,10 @@ class BossAgent:
         db.set_state(f"start_equity:{mode}", config.CAPITAL)
         db.set_state(f"day_start:{mode}:{today}", config.CAPITAL)
         db.del_state(f"halt:{mode}:{today}")
-        msg = (f"Cuenta {fund['gen']} perdida: el saldo ({total:,.2f}) tocó su suelo ({floor:,.2f}) tras {len(mine)} "
-               f"operaciones y {net:+,.2f} {config.QUOTE}. Nace la cuenta {fund['gen'] + 1} con {config.CAPITAL:,.0f}: "
-               f"{new['lesson']}")
+        why = (f"le quedaban {total - floor:,.2f} hasta su suelo ({floor:,.2f}), menos que el riesgo de una operación,"
+               if fund["lost"].get("spent") else f"el saldo ({total:,.2f}) tocó su suelo ({floor:,.2f})")
+        msg = (f"Cuenta {fund['gen']} perdida: {why} tras {len(mine)} operaciones y {net:+,.2f} {config.QUOTE}. "
+               f"Nace la cuenta {fund['gen'] + 1} con {config.CAPITAL:,.0f}: {new['lesson']}")
         log.critical(msg)
         self.notify("💀 " + msg)
         trade_logger.log_event("death", "boss", msg, value=net)

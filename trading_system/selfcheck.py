@@ -771,6 +771,15 @@ async def check_app():
             raise AssertionError("dos motores a la vez")
         except SystemExit as e:
             assert "Ya hay un motor" in str(e) and db.get_state("engine")["pid"] == 1  # el candado ajeno sigue ahí
+        # KEEP_AWAKE: solo si se pide y solo en Windows, donde la petición se anula sola al acabar el hilo.
+        keep, config.KEEP_AWAKE = config.KEEP_AWAKE, False
+        assert engine.stay_awake() is False
+        config.KEEP_AWAKE = True
+        assert engine.stay_awake() is (sys.platform == "win32")
+        config.KEEP_AWAKE = keep
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)  # este hilo vuelve a dejar dormir al equipo
     finally:
         for key in ("ctl:bench", "ctl:auto_opt", "ctl:engine", "engine"):
             db.del_state(key)
@@ -1774,14 +1783,34 @@ async def _check_funded():
         await boss.tick()
         assert db.get_state("fund")["gen"] == 3 and not trade_logger.open_trades()
         assert [c["exit_reason"] for c in trade_logger.closed_trades(mode="fondeo") if c["symbol"] == "NVDA"][-1] == "MUERTE"
+        # Cerca del suelo: con hueco para una operación se sigue operando; con una abierta se espera a que cierre;
+        # sin nada abierto y con menos que el riesgo de una operación, el margen ya no deja abrir nada y el saldo no
+        # puede tocar el suelo, así que la cuenta se da por perdida en vez de quedarse parada para siempre.
+        one = await broker.equity() * config.RISK_PER_TRADE_PCT / 100
+        book(48000 + 1.5 * one - await broker.equity())
+        day["d"] = "2026-11-21"  # día nuevo: aquí solo frena el suelo, no el kill switch
+        say("BBB/USDT", "LONG", 80)  # AAA/USDT LONG lo vetó una lección de antes
+        await boss.tick()
+        assert db.get_state("fund")["gen"] == 3 and len(trade_logger.open_trades()) == 1, status("BBB/USDT")
+        say("BBB/USDT", "NEUTRAL", 0)
+        book(-one)
+        await boss.tick()
+        assert db.get_state("fund")["gen"] == 3 and not db.get_state("fund").get("lost")
+        await boss._flatten("PRUEBA")
+        await boss.tick()
+        fund = db.get_state("fund")
+        assert fund["gen"] == 4 and "lost" not in fund and not trade_logger.open_trades(), fund
+        assert trade_logger.events(5, kinds=("death",))[0]["text"].startswith("Cuenta 3 perdida: le quedaban")
     finally:
         risk.nyse_session, risk.nyse_open_since, risk.trading_day = real
         for key in ("ctl:params", "ctl:auto_opt", "fund", "fund:history", "account"):
             db.del_state(key)
 
     # 5) Las acciones y la cuenta de fondeo solo existen en simulación, con su límite diario y sin valores negativos.
+    # UTF-8 a los dos lados: el aviso lleva tildes y, si no, depende de cómo tenga puesto la salida quien lo lance.
     run = lambda **env: subprocess.run([sys.executable, "-c", "import config; print(config.STOCKS, config.TOTAL_LOSS_LIMIT_USD)"],
-                                       cwd=config.ROOT, env=os.environ | env, capture_output=True, text=True)
+                                       cwd=config.ROOT, env=os.environ | {"PYTHONIOENCODING": "utf-8"} | env,
+                                       capture_output=True, encoding="utf-8")
     assert "NVDA" in run(SYMBOLS="BTC/USDT:USDT,NVDA").stdout
     r = run(SYMBOLS="BTC/USDT:USDT,NVDA", PAPER_TRADING="false")
     assert r.returncode != 0 and "solo se simulan" in r.stderr, r.stderr
