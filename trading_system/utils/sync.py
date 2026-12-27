@@ -134,6 +134,8 @@ def beat(state: str = "encendido", db_path=None, sync_dir=None) -> None:
     _, _, lock = _where(db_path, sync_dir)
     if lock is None:
         return
+    if state != "encendido" and holder(db_path, sync_dir):
+        return  # otro PC ya tiene los bots (arrancó después): al apagarse, este no le quita el candado
     lock.parent.mkdir(parents=True, exist_ok=True)
     tmp = lock.with_name(lock.name + ".guardando")
     tmp.write_text(json.dumps({"pc": PC, "estado": state, "ts": time.time(), "pid": os.getpid()}), encoding="utf-8")

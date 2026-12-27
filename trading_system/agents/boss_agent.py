@@ -142,8 +142,10 @@ class BossAgent:
         if breach or (kill.get("on") and kill.get("flatten", True)):
             open_before = bool(trade_logger.open_trades()) or first_halt
             await self._flatten("LIMITE" if breach else "KILL")
-            if open_before and hasattr(self.broker, "flatten_all"):
+            if (open_before or db.get_state("flatten:retry")) and hasattr(self.broker, "flatten_all"):
+                db.set_state("flatten:retry", True)  # si el cierre total falla, se repite en el ciclo siguiente
                 await self.broker.flatten_all()  # también lo que no abrió este programa
+                db.del_state("flatten:retry")
         allow_entries, must_flatten = risk.session()
         if must_flatten:
             await self._flatten("SESION")  # fin de la sesión: nada queda abierto

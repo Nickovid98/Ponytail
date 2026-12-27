@@ -1,13 +1,14 @@
 # Estado del proyecto
 
-Actualizado el 26-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
 - **Dónde está el código.** En la rama `claude/alpha-vantage-mcp-connection-xpwtx6`. La rama por defecto del
   repositorio (`bench/agentic-126`) no contiene `trading_system/`: una sesión nueva tiene que traer la primera
   (`git fetch origin <rama> && git merge --ff-only FETCH_HEAD`, probado en un clon nuevo el 15-11). No se ha
-  pedido un pull request.
+  pedido un pull request. El trabajo en la nube del 27-12 está en `claude/modest-goldberg-bdhgxl`, pendiente de
+  traer a esta rama.
 - **Qué funciona.** El motor (cinco bots, jefe, riesgo, selección natural), la app local, el simulador con cuenta
   fondeada y examen fuera de muestra, y el modo Topstep contra una API falsa. Desde el 16-11, además, la cuenta de
   fondeo simulada en vivo (`Iniciar cuenta de fondeo.bat`): 50.000, cripto y las siete acciones del usuario con
@@ -20,21 +21,48 @@ Actualizado el 26-12-2026. Quien cierre una tarea actualiza este archivo en el m
   cada fecha): el 23 y el 24-11 se examinaron 7 ideas publicadas en dos rondas y ninguna pasó, y el bot de
   escenarios suspendió el 19-11. El 27-11 suspendieron también copiar a los políticos y a los grandes inversores
   (tercera ronda), los bots en divisas (pierden ya antes de costes) y un relevo que elige la corrección con pruebas
-  (perdió más en cripto; se quitó).
+  (perdió más en cripto; se quitó). El 27-12 suspendió también "noise area" en el SPY (Zarattini, Aziz y Barbon,
+  2024): en 2024-2026, mirando cada hora, no gana ni antes de costes.
 - **Activado el 23-11 (simulación).** El bot Macro veta entradas 30 minutos antes y después de cada anuncio de la
   Reserva Federal y de cada IPC y dato de empleo de la BLS. Se encendió el motor de la cuenta de fondeo.
 - **Bots encendidos (09 a 26-12).** El motor de la cuenta de fondeo corre sin parar desde el 09-12: arranca solo al
   abrir el lanzador, Windows no se suspende mientras corre y, desde el 26-12, el lanzador se abre solo al iniciar
   sesión en Windows. La cuenta 1 se dio por perdida (estaba parada a 2,76 de su suelo) y la 2, que exige más
   acuerdo, no ha abierto nada desde el 09-12. La revisión del motor y la búsqueda de mejoras se agotaron tres veces
-  por el límite de uso; el 13-12 se relanzaron en la nube.
+  por el límite de uso; el 13-12 se relanzaron en la nube y el 27-12 terminaron: cuatro fallos arreglados y una
+  mejora (rama `claude/modest-goldberg-bdhgxl`, revisada y traída a esta rama; ver "Resumen de la sesión en la nube").
 - **En cualquier PC (26-12).** El PC donde corrían los bots se va a apagar. `Instalar en este PC.bat` (con copia en
   `OneDrive\Ponytail`) monta la mesa en otro PC, la memoria de la cuenta viaja por OneDrive con candado de un PC a la
   vez, y el lanzador trae de GitHub las mejoras al arrancar. El repositorio `Ponytail` es público: el código y este
-  archivo los puede leer cualquiera (pregunta 9).
+  archivo los puede leer cualquiera (pregunta 11).
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
+
+## Resumen de la sesión en la nube (27-12)
+
+Rama: `claude/modest-goldberg-bdhgxl`, traída a la rama de trabajo tras revisarla (ver "Rama de la nube traída", en
+"En cualquier PC"), y la app de la cuenta de fondeo reiniciada para que el motor use el código nuevo. `selfcheck.py`
+pasa entero en el último commit.
+- **Arreglado** (cuatro fallos del motor, cada uno con su comprobación):
+  - Si al encender el PC aún no había internet, el motor se apagaba y nadie lo volvía a encender. Ahora espera y lo
+    sigue intentando cada minuto hasta que vuelve la red, y la app lo enseña como aviso.
+  - En TopstepX, el cierre de emergencia de todas las posiciones se paraba en el primer fallo. Ahora intenta cerrarlas
+    todas y lo repite hasta que sale bien.
+  - Los bots de cripto decidían con la vela que aún no había terminado. Ahora solo con velas cerradas, como en las
+    simulaciones.
+  - En acciones, los bloques de 4 horas llevaban dentro una vela de 1 hora sin terminar (y en algunas simulaciones,
+    un trozo del futuro). Corregido en vivo y en el simulador.
+- **Mejorado:** el arranque sin internet (el primer punto). De lo demás que se buscó, nada encaja o aporta; cada
+  descarte tiene su porqué en "Búsqueda de mejoras en la nube".
+- **Examinado y descartado:** la estrategia "noise area" en el SPY, publicada en 2024: en 2024-2026 no gana ni antes
+  de costes y con los nuestros pierde la mitad de la cuenta.
+- **Explicado, sin tocar:** por qué la cuenta 2 no opera. En vivo votan seis bots pero dos casi siempre se abstienen,
+  y eso sube el listón respecto a las simulaciones.
+- **Lo que hace falta del usuario:** las preguntas 9 (avisos al móvil y aviso si el PC se apaga) y 10 (cuenta gratuita
+  de datos) de "Esperando respuesta", además de las que ya estaban.
+- **No se pudo comprobar desde la nube:** lo que solo existe en Windows (el acceso directo de Inicio, que no se
+  suspenda), Binance (responde 451 aquí), TopstepX real y nada que necesite claves.
 
 ## Lo que el usuario pidió y decidió
 
@@ -105,7 +133,15 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
 8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
    (ver "Vuelven solos al iniciar Windows").
-9. ¿Pasar los bots a un repositorio privado? `Nickovid98/Ponytail` es público: la rama de trabajo (el código y este
+9. ¿Quiere avisos en el móvil? Hoy el motor solo avisa si hay datos de Telegram o Discord en su `.env`. Dos opciones
+   nuevas, encontradas el 27-12: ntfy (gratis y sin cuenta: se instala la app y se elige un nombre de canal; habría que
+   añadirlo, son unas líneas) y healthchecks.io (gratis con cuenta, 20 comprobaciones): avisa por correo o al móvil
+   si el motor deja de dar señales de vida, también si el PC se apaga o se queda sin internet, que es lo único que el
+   propio PC no puede avisar.
+10. ¿Crea una cuenta gratuita de datos para exámenes más largos? Massive (antes Polygon) da dos años de velas de 1
+   minuto a 5 peticiones por minuto; Alpaca, con una cuenta paper, da velas de acciones desde 2016 (sirve también
+   para la pregunta 3). La clave se guarda en su `.env` o como secreto del entorno de la nube, nunca en el chat.
+11. ¿Pasar los bots a un repositorio privado? `Nickovid98/Ponytail` es público: la rama de trabajo (el código y este
    archivo, con sus objetivos y límites) se puede leer desde fuera; las claves no, porque `.env` no va a git. Haría
    falta que él cree un repositorio privado en github.com y dé acceso a la app de Claude; después se sube la historia
    de `trading_system/` con `git subtree split`, y se cambian la dirección del instalador y estas notas. Una sesión
@@ -694,7 +730,7 @@ lanzarlas.
   - **Balance de las tres rondas:** 9 ideas publicadas, 39 variantes y ninguna con ventaja demostrada después de
     costes.
 
-## Bots encendidos otra vez, cuenta sin margen y mejoras en la nube (09 a 13-12)
+## Bots encendidos otra vez, cuenta sin margen y mejoras en la nube (09 a 27-12)
 
 Petición del usuario: "prende los bots otra vez, si ves algo en github para mejorar, usalo, y mejora lo que
 consideres". Después: "necesito que pongas todo esto en la nube y vuelvas a intentarlo, además averigua todo lo nuevo
@@ -758,6 +794,178 @@ El 13-12 los dos quedaron en el repositorio (`.claude/workflows/revisar-motor.js
 de llamadas por agente para que quepan en el plan, y se relanzaron en una sesión en la nube, que deja su resultado en
 su propia rama.
 
+**Revisión del motor en la nube (27-12).** Esta sesión no tenía la herramienta de workflows, así que la revisión se
+hizo a mano siguiendo `revisar-motor.js`: cuatro frentes (datos y sesiones, cuentas y riesgo, motor y app,
+TopstepX) y, por cada hallazgo, un escéptico que intenta reproducirlo en una copia aparte antes de darlo por bueno.
+Cada arreglo tiene su comprobación en `selfcheck.py`, y cada comprobación se vio fallar al romper la regla a
+propósito (y se deshizo la rotura). Fallos confirmados y arreglados:
+1. **El motor se apagaba si al arrancar no había red, y nadie lo volvía a encender.** Al iniciar Windows el acceso
+   directo abre el lanzador quizá antes que el wifi; el motor fallaba al cargar el mercado, salía con error y la app
+   no lo relanza ("El motor no pudo arrancar"): bots apagados sin que nadie se entere. Reproducido en la nube
+   (`main.py --child` salía con código 1). Ahora (`main.py` `start_market`) reintenta durante unos 5 minutos
+   (esperas de 5, 10, 20, 30 y 4 × 60 s) con el latido vivo, de modo que la app lo ve encendido y no lanza otro, y
+   atendiendo el botón de apagar; un error de configuración (un símbolo que no existe) sigue saliendo al momento, y
+   `--once` no espera. `selfcheck.py app`; detecta las cuatro roturas probadas (sin reintentos, sin latido, sin
+   atender el apagado, reintentar también un error de configuración). En la búsqueda de mejoras se quitó el techo de
+   5 minutos: ahora sigue cada minuto hasta que vuelva la red (ver abajo).
+2. **TopstepX: el cierre total se paraba en el primer fallo.** Con el kill switch, `flatten_all` cancela las
+   órdenes y cierra todas las posiciones, también las abiertas a mano. Si una cancelación o un cierre fallaba (por
+   ejemplo "posición no encontrada" porque esa posición acababa de cerrarse sola, o un 429), las demás se quedaban
+   abiertas y en el ciclo siguiente nadie lo repetía, porque lo del programa ya estaba cerrado. Reproducido contra la
+   API falsa: con dos posiciones y el primer cierre rechazado, quedaban las dos abiertas. Ahora intenta todas, avisa
+   si algo falló, y el jefe repite el cierre total en cada ciclo hasta que salga bien (`utils/topstepx.py`
+   `flatten_all`, `agents/boss_agent.py` `tick`, clave `flatten:retry`). `selfcheck.py topstepx`; detecta las cuatro
+   roturas probadas. Solo comprobado contra la API falsa, no contra TopstepX real.
+3. **Los bots de cripto votaban con la vela sin terminar.** Con CCXT y Alpaca el exchange manda también la vela en
+   curso, y los bots (y el ATR del stop) la usaban como si estuviera cerrada; las acciones y el backtest ya la
+   quitaban. Con datos reales de Alpaca, la última vela de 5 min había empezado hacía 86 s y la de 1 h hacía 46 min.
+   Ahora `Market.ohlcv` pide una vela de más y descarta la que no ha cerrado (`utils/exchange.py`): en vivo los bots
+   ven lo mismo que en el backtest. Los stops se siguen vigilando con el precio de ahora. `selfcheck.py alpaca`;
+   detecta la rotura.
+4. **Acciones: los bloques de 4 h llevaban dentro una vela de 1 h sin terminar** (encontrado al repasar el 3). Las
+   velas de 1 h de la bolsa empiezan a y media (14:30, 15:30... en UTC) y los bloques de 4 h se cortaban en horas en
+   punto, así que el que se daba por cerrado a las 16:00 incluía la vela de las 15:30, que acaba a las 16:30. Con
+   datos reales de NVDA, 19 de 66 velas de 1 h acababan después de que su bloque se diera por cerrado; cortando a y
+   media, ninguna. En vivo, el bot de tendencia usaba hasta 30 minutos una vela a medias; en el backtest con reloj de
+   5 minutos (las pruebas de acciones de 60 días) veía hasta 30 minutos de futuro; con reloj de 1 hora (las de dos
+   años) no veía el futuro y sus cifras no cambian: los bloques nuevos agrupan las mismas velas, que empiezan a y
+   media, y se dan por cerrados en el mismo control (corregido el 26-12: aquí ponía que cambiaban). Las de reloj de
+   5 minutos sí cambian: la fila "Acciones, 50 días, velas de 5 min" de la cuenta fondeada se calculó con ese futuro
+   en el bot de tendencia y no se ha repetido (ya perdía). Ahora los bloques de 4 h de las acciones se cortan a y media en vivo y en el backtest
+   (`utils/exchange.py` `_stock_bars`, `backtest.py` `yahoo`); las divisas siguen en horas en punto.
+   `selfcheck.py funded` (en vivo) y `fx` (backtest); detectan las dos roturas.
+
+**Real, pero es el diseño: por qué la cuenta 2 no opera.** En vivo votan seis bots y los seis cuentan en el
+denominador, pero Macro sin clave de Anthropic dice siempre NEUTRAL con confianza 0, y Escenarios es NEUTRAL salvo
+en sus 5 mejores apuestas; el backtest solo tiene cuatro bots. Así, el umbral de 0,30 en vivo equivale a unos 0,45
+en el backtest: tres votos LONG de 43, 60 y 55 dan 0,263 en vivo (no entra) y 0,395 en el backtest. Sumado a que
+cada relevo sube el umbral y a las reglas que restan 15-30 puntos, la cadena de cuentas casi no puede operar. No se
+ha tocado: el backtest dice que esta estrategia pierde después de costes, así que hacer que opere más en vivo no
+tiene apoyo; si se quiere, se decide con el protocolo y el criterio escrito antes.
+
+**Mirado y refutado (no es un fallo).** El signo de los ticks del stop y el objetivo de TopstepX: con
+`PROP_BRACKET_SIGNED=true` (el valor por defecto) el stop de un largo va en negativo, como dice la documentación de
+ProjectX; la API falsa reproduce ese signo y `selfcheck.py` comprueba que un signo equivocado acaba en cierre total.
+El horario de Nueva York y de las divisas, los cambios de hora, los huecos en la apertura y la clave de caché al
+abrir: correctos. `KEEP_AWAKE`: Windows devuelve un número negativo cuando lo acepta y se lee bien. El bucle del
+optimizador no captura errores, pero solo lee y escribe SQLite: no se encontró cómo puede fallar.
+
+**Sin verificar (queda tal cual).** El arranque solo del motor desde la app (`ENGINE_AUTOSTART`) no tiene
+comprobación automática: `selfcheck.py` no abre la app; se probó en el PC del usuario el 09 y el 26-12. La app no
+vuelve a encender un motor que se cayó (por diseño, si se apaga desde la app no vuelve solo). La regla de "cuenta sin
+margen" no tiene en cuenta el tope de apalancamiento (se equivoca hacia el lado prudente). En TopstepX, una orden que
+se llene después de las 5 comprobaciones podría dejar una posición doble; no reproducido. Lo que solo existe en
+Windows (`KEEP_AWAKE`, los `.bat`, el acceso directo de Inicio), Binance (451 desde la nube) y TopstepX real no se
+pueden probar aquí.
+
+**Búsqueda de mejoras en la nube (27-12).** También a mano, siguiendo `buscar-mejoras.js`: cinco áreas (operación,
+plataformas, datos, método y estrategias), los tres primeros candidatos de cada una verificados en sus fuentes
+(existe, licencia, mantenimiento y si encaja con las reglas) y un juez que lo ordena todo. Lo que no se verificó no
+se adopta. Resultado:
+- **Adoptado: el motor no se rinde si no hay red al arrancar.** Sustituye al techo de 5 minutos del arreglo 1 de la
+  revisión: tras esperar 5, 10, 20, 30 y 60 s sigue intentándolo cada minuto hasta que vuelva la red, con el latido
+  vivo y atendiendo el botón de apagar, y la app lo enseña como aviso ("sin conexión con el mercado"). Era más simple
+  que vigilar el motor desde la app para relanzarlo (todos los bucles del motor ya capturan sus errores; el único
+  camino que lo apagaba era el arranque). `main.py` `start_market`; `selfcheck.py app` detecta las dos roturas
+  probadas (rendirse tras los primeros intentos, no avisar).
+- **Necesita al usuario** (preguntas 9 y 10 de "Esperando respuesta"): avisos al móvil, un aviso si el PC o el motor
+  se caen, y cuentas gratuitas de datos para exámenes más largos.
+- **Para examinar con el protocolo: "noise area" en el SPY** (Zarattini, Aziz y Barbon, 2024; cuarto premio Quantpedia
+  2025). Preinscrita abajo. Los datos alcanzan: dos años de velas de 1 h de Yahoo, todos posteriores a los del
+  artículo (mayo de 2007 a abril de 2024).
+- **Descartado, con su porqué:**
+  - Momento intradía (Gao, Han, Li y Zhou, 2018): la ganancia publicada en el SPY, 6,67 % al año (unos 2,6 puntos
+    básicos por operación), no cubre nuestros costes de acciones (5 puntos por ida y vuelta), y la recreación de
+    QuantConnect sacó menos en su periodo.
+  - Reversión de fin de día (Baltussen, Da y Soebhag, 2024): 3,5 a 4,4 puntos básicos al día antes de costes
+    (1993-2019, comprar las más bajistas y vender las más alcistas), frente a 10 puntos de costes con las dos patas.
+  - Fixings de divisas (Krohn, Mueller y Whelan, Journal of Finance 2024): unos 2,5 puntos por giro; los propios
+    autores dicen que con los costes completos pierde y que solo gana pagando la mitad del diferencial. Con nuestros
+    costes (1,7 puntos por ida y vuelta) quedarían unos 0,8 puntos, y en dos años de velas de 1 h la prueba no podría
+    distinguirlo del azar (t esperado de 0,7).
+  - Estacionalidad horaria y financiación en cripto: el coste de ida y vuelta (0,19 % en binanceusdm, 0,5 % en Alpaca)
+    es muy superior a los efectos horarios publicados; cobrar la financiación exige dos patas (contado y perpetuo), que
+    el motor no hace. Sin verificar.
+  - Análisis de "mirar al futuro" y recursivo de freqtrade: aquí ya está cubierto por diseño (el backtest solo sirve
+    velas cerradas y con la misma ventana que en vivo); el único hueco, los bloques de 4 h de las acciones, se arregló
+    en la revisión con su comprobación.
+  - Protecciones de freqtrade (StoplossGuard, CooldownPeriod, MaxDrawdown, LowProfitPairs): solo reducen el volumen
+    de una estrategia sin ventaja demostrada; el relevo ya bloquea el peor activo y lado, y está el kill switch
+    diario. Se retoman si algún día aparece una estrategia con ventaja.
+  - TradingAgents (Apache-2.0, v0.3.1 de julio de 2026), ai-hedge-fund y FinRobot: deciden con un LLM (prohibido
+    aquí), piden claves y tokens y no tienen exámenes fuera de muestra.
+  - NautilusTrader, vectorbt, Jesse, Lean y Hummingbot: sustituirían el backtest propio, que ya simula huecos y
+    deslizamiento, sin ganar nada.
+  - Sharpe deflactado, PBO/CSCV y Monte Carlo del orden de las operaciones: solo sirven cuando algo aprueba
+    (`prop_plan.py` ya simula el plan); si "noise area" aprobara, se aplica el Sharpe deflactado antes de darla por
+    buena.
+  - data.binance.vision: responde desde la nube (200), pero `CLAUDE.md` manda usar Alpaca o Yahoo aquí por la
+    restricción de ubicación de Binance; Alpaca ya da años de cripto. Dukascopy, Tiingo, IEX y Alpha Vantage (25
+    peticiones al día gratis): no hacen falta con Massive o Alpaca.
+  - Programador de tareas o servicio de Windows: el usuario eligió el acceso directo de Inicio y no se añade otro
+    arranque; con el reintento sin límite tampoco hace falta. Novedades de Streamlit: `st.fragment(run_every=3)` ya
+    se usa.
+
+**Preinscripción: "noise area" en el SPY (27-12, escrita antes de descargar ningún dato del SPY).**
+- **Hipótesis.** La estrategia de Zarattini, Aziz y Barbon gana dinero en el SPY después de costes en datos
+  posteriores a su publicación.
+- **Datos.** Velas de 1 h del SPY de Yahoo (`range=730d`, solo horario regular): unos dos años, de diciembre de 2024
+  a diciembre de 2026. Los 14 primeros días solo sirven para calcular. Todo es examen: no se ajusta ningún parámetro.
+- **Variante obligada por los datos.** El artículo mira cada media hora con velas de 1 minuto; aquí se mira al cierre
+  de cada vela de 1 h: 10:30, 11:30, 12:30, 13:30, 14:30 y 15:30 (hora de Nueva York), y se cierra al final de la
+  sesión (16:00, o 13:00 en las sesiones cortas).
+- **Reglas (las del artículo, sin tocar).** Para cada hora de control t, σt es la media de los 14 días anteriores de
+  |cierre a esa hora / apertura del día − 1|. Banda superior = máx(apertura de hoy, cierre de ayer) × (1 + σt);
+  inferior = mín(apertura, cierre de ayer) × (1 − σt). En cada control: si hay un largo y el precio queda por debajo de
+  máx(banda superior, VWAP del día), se cierra; si hay un corto y queda por encima de mín(banda inferior, VWAP), se
+  cierra; después, sin posición, se compra si el precio pasa la banda superior y se vende en corto si baja de la
+  inferior. VWAP con el precio típico (máximo + mínimo + cierre) / 3 de las velas de 1 h desde la apertura. Se opera al
+  cierre de la vela de control.
+- **Tamaño (el del artículo).** Apalancamiento del día = mín(4, 2 % / volatilidad diaria del SPY de los 14 días
+  anteriores).
+- **Costes del criterio.** Los de acciones del proyecto: 0,005 % de comisión y 0,02 % de deslizamiento por lado (5
+  puntos básicos por ida y vuelta) sobre lo operado con el apalancamiento.
+- **Criterio de aprobado (los tres):** al menos 100 operaciones; rentabilidad diaria neta media positiva con t ≥ 1,65
+  (todos los días, con 0 los que no opera); y más de la mitad de los trimestres en positivo. Si falla uno, queda
+  descartada y no se reajusta (ni otras horas de control, ni otro periodo de cálculo, ni otro stop).
+- **Se informa además, sin que cuente para aprobar:** el resultado sin apalancamiento (1x), con los costes del
+  artículo (0,0035 USD de comisión y 0,001 USD de deslizamiento por acción), comprar y mantener el SPY en el mismo
+  periodo, el número de operaciones, el acierto y la media neta por operación.
+- **Aclaración antes de ejecutar (27-12, commit aparte, aún sin datos del SPY).** En el código que publicaron los
+  autores, en cada control la posición es larga si el precio está por encima de la banda superior y del VWAP, corta si
+  está por debajo de la inferior y del VWAP, y ninguna en otro caso: el stop se aplica también al entrar. La redacción
+  de arriba omite el VWAP al entrar y, como mira la salida antes que la entrada, cerraría y volvería a abrir en el
+  mismo control pagando costes. Cuenta la versión del artículo; la otra se informa también.
+
+**Resultado (27-12): no aprueba; "noise area" queda descartada.** Yahoo dio más datos de lo que decía la
+preinscripción (`range=730d` cuenta sesiones, no días): 728 sesiones con apertura, del 30-01-2024 al 24-12-2026, así
+que el examen va del 21-02-2024 (tras 15 sesiones de cálculo: 14 para σ y 14 rendimientos para la volatilidad) al
+24-12-2026. Los dos primeros meses y medio coinciden con los datos del artículo, así que se da también el resultado
+desde mayo de 2024: no cambia nada. Quedaron fuera una sesión sin apertura (02-02-2026, empieza a las 13:30) y otra con
+una sola vela. La ventana preinscrita (diciembre de 2024 a diciembre de 2026) no se calculó aparte, y el script del
+examen se perdió con el contenedor de la nube: estas cifras no se pueden repetir ni auditar (revisión del 26-12).
+
+| Variante | Ops | Acierto | Neta media por op | t diario | Trimestres + | Total |
+|---|---|---|---|---|---|---|
+| **Artículo, costes del proyecto, apalancado (criterio)** | 468 | 34,8 % | −0,051 % | −2,68 | 2 de 12 | −49,6 % |
+| Artículo, costes del proyecto, 1x | 468 | 34,8 % | −0,051 % | −2,37 | 2 de 12 | −21,6 % |
+| Artículo, costes del artículo, apalancado | 468 | 40,6 % | −0,002 % | −0,17 | 7 de 12 | −6,8 % |
+| Artículo, costes del artículo, 1x | 468 | 40,6 % | −0,002 % | −0,12 | 6 de 12 | −1,6 % |
+| Literal, costes del proyecto, apalancado | 505 | 34,9 % | −0,048 % | −2,68 | 2 de 12 | −49,8 % |
+| Literal, costes del proyecto, 1x | 505 | 34,9 % | −0,048 % | −2,41 | 2 de 12 | −22,1 % |
+| Literal, costes del artículo, apalancado | 505 | 41,6 % | +0,000 % | +0,02 | 6 de 12 | −2,4 % |
+| Literal, costes del artículo, 1x | 505 | 41,6 % | +0,000 % | +0,00 | 7 de 12 | −0,5 % |
+| Artículo, costes del proyecto, apalancado, desde 05-2024 | 432 | 34,5 % | −0,055 % | −2,74 | 2 de 11 | −49,1 % |
+| Artículo, costes del artículo, apalancado, desde 05-2024 | 432 | 39,6 % | −0,006 % | −0,36 | 7 de 11 | −10,5 % |
+
+El bruto medio por operación es −0,001 % (artículo), +0,002 % (literal) y −0,005 % desde mayo de 2024: con controles
+cada hora no hay ventaja ni antes de costes, y con los nuestros pierde la mitad de la cuenta con el apalancamiento del
+artículo (2,7 de media). Comprar y mantener el SPY en el mismo periodo: +48,8 %. Falla el criterio por la media (t
+−2,68) y por los trimestres (2 de 12); llega a las 100 operaciones. La versión original (controles cada media hora con
+velas de 1 minuto) no se ha examinado y no se propone: necesitaría datos con cuenta y, con un bruto de cero aquí,
+probar otra versión hasta que salga es justo lo que prohíbe el protocolo. El script no se guardó en el repositorio:
+la hipótesis quedó descartada y las reglas de arriba bastan para repetirlo.
+
 ## En cualquier PC: memoria por OneDrive, mejoras al arrancar e instalador (26-12)
 
 **Qué pidió.** "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
@@ -805,9 +1013,31 @@ compartió se sustituía sin preguntar (ahora pregunta, y lo sustituido se guard
 esperaba para siempre en la ventana minimizada (ahora vuelve a mirar sola cada 2 minutos), y un cambio en el lanzador
 de la cuenta de fondeo no valía hasta el arranque siguiente (ahora se actualiza antes de leer sus valores). Refutado:
 que al apagar Windows el motor muera sin la última copia. Quedan sin arreglar, por baja gravedad: el instalador no
-admite un paréntesis en la ruta ni comprueba la versión de Python. La sesión de la nube subió su trabajo a la rama
-`claude/modest-goldberg-bdhgxl` (tres commits, entre ellos "Fix four engine faults found in the cloud review"): no
-está fusionado; falta que el usuario lo autorice.
+admite un paréntesis en la ruta ni comprueba la versión de Python. La rama de la nube se trajo después (párrafo
+siguiente).
+
+**Rama de la nube traída (26-12).** Con permiso del usuario ("Sí, revísalas") se trajo `claude/modest-goldberg-bdhgxl`
+(cuatro commits; qué trae, en "Resumen de la sesión en la nube"). Antes la revisaron varios agentes, con dos enfoques
+(el motor y la honradez del examen) y un verificador por fallo: los dos dicen que se puede fusionar, que los cuatro
+arreglos son correctos y no relajan ninguna regla de dinero, y que el examen se preinscribió antes de ver los datos.
+Confirmaron tres fallos, los tres arreglados al traerla (abajo). Sin verificar y de gravedad baja: un bloqueo 451 o
+403 del exchange al arrancar se toma por falta de red y se reintenta cada minuto sin decir el motivo (pendiente); la
+prueba de que un error de configuración sale al momento solo usaba SystemExit (ampliada con una clave mal puesta de
+ccxt y de TopstepX); la frase de los bloques de 4 h con reloj de 1 h estaba al revés, y el script del examen no está
+en el repositorio (corregido y anotado en sus apartados). Solo chocaban las notas de este archivo.
+
+Al juntarla con la memoria compartida apareció un hueco y se cerró: el motor de la nube espera a que
+vuelva la red al arrancar, pero el latido del candado empezaba después, así que a los 10 minutos sin red otro PC
+habría arrancado los bots sin preguntar. Ahora el latido y las copias corren desde que arranca el motor (`main.py`
+`main`), y un motor que se apaga no suelta un candado que ya tiene otro PC (`sync.beat`). `selfcheck.py sync` lo
+comprueba, y falla con cada una de las dos reglas rotas a propósito. TopstepX (futuros: dinero real si se activa)
+seguía dando a los bots la vela a medias (`includePartialBar`), así que el ORB podía entrar en una ruptura que aún
+podía deshacerse: ahora solo velas cerradas, como en cripto y en acciones, y `price()` sigue usando la vela de 1
+minuto en curso (`topstepx.py` `ohlcv`; `selfcheck.py topstepx`, que falla si se quita). Y quedaba un resto del
+arreglo de las velas sin terminar: la caché de velas (de 1 a 3 minutos) seguía dando, en los primeros minutos tras cada cierre, la última vela
+tal como estaba al pedirla, ya como cerrada, en cripto y en acciones. Ahora la caché caduca al cerrar la vela en curso
+(`exchange.until_close`, también en TopstepX); `selfcheck.py alpaca`, `funded` y `topstepx` lo comprueban y fallan
+si se quita.
 
 **Techo (ponytail).** El candado llega con el retraso de OneDrive: dos PCs que arrancan en el mismo minuto se cuelan, y
 entonces el que guarde después no sube nada y la app lo avisa. Las mejoras se cargan al abrir el lanzador, no mientras
@@ -823,10 +1053,7 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1b. **La cuenta de fondeo simulada en vivo.** Dejarla correr. Con pocas semanas no dice nada a favor ni en contra
    (regla 5 de "Investigar estrategias"); lo honesto es compararla con lo ya simulado, que perdió dinero. Mezcla
    cripto y acciones en una cuenta y no tiene un backtest igual.
-1c. **Lo que corre en la nube desde el 13-12** (revisión del motor y búsqueda de mejoras). Cuando termine, su rama
-   se trae a esta con permiso del usuario y se reinicia la app de la cuenta de fondeo para que el motor use el
-   código nuevo.
-1d. **En cualquier PC (26-12).** Pidió: "necesito que desde el pc que te estoy escribiendo se inicie tambien la
+1c. **En cualquier PC (26-12).** Pidió: "necesito que desde el pc que te estoy escribiendo se inicie tambien la
    plataforma, se pueda mejorar y hacer de todo mediante claude y demás herramientas, ya que la computadora donde esta
    la sesion no sera usada", y después "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
    vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control". Hecho en el código (ver "En
@@ -874,7 +1101,7 @@ siguientes, ninguna fue positiva en ninguno de los dos periodos. El bruto medio 
 | Acciones, 1 año, velas de 1 h, largos y cortos | 486 | −2.857 | 3 de 4 | −54 | 7 de 53 |
 | Acciones, 1 año, solo compras | 184 | −2.644 | 1 de 2 | −50 | 3 de 53 |
 | Acciones, 1 año, sin aprendizaje | 627 | −8.863 | 6 de 7 | −167 | 5 de 53 |
-| Acciones, 50 días, velas de 5 min | 161 | −5.536 | 4 de 5 | −692 | 0 de 8 |
+| Acciones, 50 días, velas de 5 min (un bot veía 30 min de futuro: arreglo 4 del 27-12) | 161 | −5.536 | 4 de 5 | −692 | 0 de 8 |
 | Cripto, 1 año, largos y cortos | 223 | −10.722 | 6 de 7 | −202 | 2 de 53 |
 | Cripto, 1 año, solo compras | 96 | −8.866 | 4 de 5 | −167 | 2 de 53 |
 | Cripto, 1 año, sin aprendizaje | 2.871 | −223.656 | 113 de 114 | −4.220 | 0 de 53 |
@@ -909,6 +1136,11 @@ En A los largos perdieron 7.738 y los cortos ganaron 2.190 (el mercado bajaba), 
 frente a −8.222 de la segunda. Al verificar la receta de abajo el 15-11 con solo tres acciones (NVDA, TSLA,
 COIN) salió +2.565 en 36 operaciones: es justo la muestra pequeña y elegida a mano de la que no hay que fiarse.
 
+**"Noise area" en el SPY** (Zarattini, Aziz y Barbon, 2024; examinada el 27-12 con velas de 1 h de Yahoo del 21-02-2024
+al 24-12-2026): 468 operaciones, −0,051 % neto por operación (bruto −0,001 %), t −2,68, 2 de 12 trimestres en
+positivo y −49,6 % con el apalancamiento del artículo; con los costes del artículo, −6,8 %. Detalle en
+"Preinscripción: noise area en el SPY".
+
 ## Lo que enseñan esos resultados
 
 - **Antes de costes el resultado está en torno a cero.** Las señales aciertan como una moneda. No es un problema
@@ -934,6 +1166,10 @@ Comprobado en Linux, en la nube:
   (cerró una venta simulada de BTC abierta con precios reales), banquillo, ajustes, modo manual, "Optimizar
   ahora", la auto-optimización y una simulación de un año lanzada desde el Laboratorio.
 - Los datos reales de Alpaca (cripto, sin clave) y de Yahoo (acciones).
+- 27-12: el motor de verdad sin acceso al mercado (Binance responde 451 desde la nube) sigue vivo reintentando, con
+  el latido al día y el aviso para la app, y se apaga limpio (código 0) con el botón de apagar o al cerrarse la app.
+  Con datos reales de Alpaca, las velas de cripto acaban ya en una cerrada. El cierre total de TopstepX que sigue
+  tras un fallo, solo contra la API falsa.
 - Las dos llamadas a Claude (bot Macro y diagnóstico de cada relevo), revisadas el 15-11 contra el SDK
   instalado (`anthropic` 2.8): salida estructurada con `messages.parse`, esfuerzo bajo, sin parámetros
   retirados, y una negativa o una respuesta cortada acaban en voto neutral o en la regla fija. Solo se han
@@ -1028,6 +1264,10 @@ Universo de 93 acciones: AAPL MSFT NVDA AMZN GOOGL META TSLA AMD AVGO NFLX CRM O
 UBER ABNB SHOP PYPL COIN PLTR SNOW CRWD PANW NET DDOG ZS MDB SNAP PINS RBLX U DKNG HOOD SOFI AFRM UPST RIVN LCID
 NIO F GM BA CAT DE GE JPM BAC C WFC GS MS V MA AXP DIS CMCSA T VZ WMT TGT COST HD LOW NKE SBUX MCD KO PEP PG JNJ
 PFE MRNA LLY UNH ABBV MRK XOM CVX OXY SLB BABA PDD JD TTWO MARA RIOT SMCI ARM DELL.
+
+Examen de "noise area" (27-12): un script aparte que no se guardó; las reglas exactas están en su preinscripción. Datos:
+`https://query1.finance.yahoo.com/v8/finance/chart/SPY?interval=1h&range=730d` con cabecera de navegador (sin ella
+Yahoo responde 429); el 27-12 devolvió 728 sesiones, del 30-01-2024 al 24-12-2026.
 
 ## Historia: qué se pidió y con qué commit se entregó
 
@@ -1130,3 +1370,15 @@ del usuario.
     vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control".
     - La memoria de la cuenta viaja por OneDrive con candado de un PC a la vez (`utils/sync.py`, `selfcheck.py sync`).
     - El lanzador trae de GitHub las mejoras al arrancar, y `Instalar en este PC.bat` monta la mesa en un PC nuevo.
+23. **27-12, revisión del motor y búsqueda de mejoras en la nube.** La misma petición que el 21, relanzada en la
+    nube, en la rama `claude/modest-goldberg-bdhgxl`.
+    - Cuatro fallos confirmados y arreglados, cada uno con su comprobación: el motor ya no se apaga si al arrancar no
+      hay red, el cierre total de TopstepX no se para en el primer fallo y se repite, y los bots ya no usan velas sin
+      terminar (cripto, y bloques de 4 h de las acciones). Detalle en "Revisión del motor en la nube (27-12)".
+    - Adoptado: el motor sigue intentando arrancar mientras no haya red, con el aviso en la app.
+    - Examinada con el protocolo y descartada: "noise area" en el SPY (preinscrita en el commit fc3d954, aclarada en
+      c242c0d antes de descargar los datos).
+    - Preguntas nuevas para el usuario: avisos al móvil y cuentas gratuitas de datos (9 y 10).
+    - Revisada con varios agentes y traída a la rama de trabajo esa misma noche, con permiso del usuario; al juntarla
+      con la memoria compartida, el latido del candado pasa a correr también mientras el motor espera a la red; la
+      caché de velas caduca al cerrar la vela en curso, y TopstepX también da solo velas cerradas.

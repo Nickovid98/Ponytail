@@ -96,6 +96,13 @@ def make_exchange():
     return ex
 
 
+def until_close(start_s: float | None, span_s: float, ttl: float) -> float:
+    """Caducidad de unas velas en caché: no más allá del cierre de la última (start_s, cuándo empezó) si aún no ha
+    cerrado. Después se vuelven a pedir, y la vela que acaba de cerrar llega entera, no como estaba al pedirla."""
+    left = start_s + span_s - time.time() if start_s is not None else 0
+    return min(ttl, max(1.0, left)) if left > 0 else ttl
+
+
 class Market:
     """Datos de mercado cacheados. Cripto por CCXT; las acciones (símbolos sin "/") y las divisas (EUR/USD...) por Yahoo."""
 
@@ -139,11 +146,16 @@ class Market:
         rows = cache.cache_get(key)
         if rows is None:
             rows = (await yahoo_chart(rm.yahoo_symbol(symbol), interval, YAHOO_RANGE[interval]))["rows"]
-            cache.cache_set(key, rows, cache.window(self._seconds(interval) / 4) if open_now else 1800)
+            span = self._seconds(interval)
+            cache.cache_set(key, rows, until_close(rows[-1][0] / 1000 if rows else None, span,
+                                                   cache.window(span / 4) if open_now else 1800))
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df.ts, unit="ms", utc=True)
         if tf == "4h":
-            df = df.set_index("ts").resample("4h", label="left", closed="left").agg(
+            # Acciones: cortadas a y media, como sus velas de 1 h (13:30, 14:30...); en horas en punto, la de las 15:30
+            # entraba en un bloque dado por cerrado a las 16:00 que seguía cambiando hasta las 16:30.
+            df = df.set_index("ts").resample("4h", label="left", closed="left",
+                                             offset="30min" if rm.is_stock(symbol) else None).agg(
                 {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna().reset_index()
         # Solo velas cerradas, como en el backtest: una mecha de la vela en curso no dispara nada. El precio de
         # ahora lo da price(), y PaperBroker.check_exit lo mira además de las velas.
@@ -159,12 +171,13 @@ class Market:
             return await self._stock_bars(symbol, tf, limit)
         key = f"ohlcv:{config.EXCHANGE_ID}:{config.EXECUTION_MODE}:{symbol}:{tf}:{limit}"
         rows = cache.cache_get(key)
+        n = limit + 1  # una de más: la vela en curso se descarta abajo
         if rows is None:
             if config.EXCHANGE_ID == "alpaca":
                 # Sin fecha de inicio, Alpaca solo devuelve las velas de hoy, y con ella entrega
                 # páginas de unos 7 días empezando por lo más antiguo. Se recorre hasta el presente
                 # una ventana holgada (un intervalo sin operaciones no tiene vela) y se recorta.
-                wide, span, now = int(limit * 1.5), self.ex.parse_timeframe(tf) * 1000, self.ex.milliseconds()
+                wide, span, now = int(n * 1.5), self.ex.parse_timeframe(tf) * 1000, self.ex.milliseconds()
                 since, rows = now - wide * span, []
                 while since < now:
                     batch = await self.ex.fetch_ohlcv(symbol, tf, since=since, limit=wide)
@@ -172,16 +185,20 @@ class Market:
                         break
                     rows += batch
                     since = batch[-1][0] + span
-                rows = rows[-limit:]
+                rows = rows[-n:]
             else:
-                rows = await self.ex.fetch_ohlcv(symbol, tf, limit=limit)
+                rows = await self.ex.fetch_ohlcv(symbol, tf, limit=n)
             # ponytail: al caducar se vuelve a pedir la ventana entera. Techo:
-            # 1 petición por (símbolo, timeframe) cada 1-3 minutos. Si el rate
-            # limit aprieta, pasar a descarga incremental con `since`.
-            cache.cache_set(key, rows, cache.window(self.ex.parse_timeframe(tf) / 4))
+            # 1 petición por (símbolo, timeframe) cada 1-3 minutos y al cerrar cada vela.
+            # Si el rate limit aprieta, pasar a descarga incremental con `since`.
+            span = self.ex.parse_timeframe(tf)
+            cache.cache_set(key, rows, until_close(rows[-1][0] / 1000 if rows else None, span, cache.window(span / 4)))
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df.ts, unit="ms", utc=True)
-        return df
+        # Solo velas cerradas, como en las acciones y en el backtest: el exchange también manda la vela en curso, y
+        # con ella los bots de cripto votaban (y el stop medía su ATR) con una vela que aún puede darse la vuelta.
+        df = df[df.ts + pd.Timedelta(seconds=self.ex.parse_timeframe(tf)) <= pd.Timestamp.now(tz="UTC")]
+        return df.tail(limit).reset_index(drop=True)
 
     async def price(self, symbol: str) -> float:
         yahoo = rm.on_yahoo(symbol)

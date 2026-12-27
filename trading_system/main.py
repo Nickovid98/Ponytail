@@ -4,6 +4,7 @@
     python main.py --once   # un solo ciclo completo y sale (para comprobar la instalación)
 """
 import asyncio
+import itertools
 import logging
 import logging.handlers
 import os
@@ -31,6 +32,9 @@ from utils.exchange import CcxtBroker, Market, PaperBroker
 log = logging.getLogger("main")
 # Fallos del exchange o de la red, no del agente: no son motivo de muerte.
 TRANSIENT = (ccxt.NetworkError, asyncio.TimeoutError, TimeoutError, ConnectionError)
+# Segundos entre intentos de arrancar sin red: al encender el PC el motor puede arrancar antes que el wifi, y sin esto
+# se apagaba en el primer error y la app no lo volvía a encender. Después de estos sigue cada minuto, sin límite.
+START_WAITS = (5, 10, 20, 30, 60)
 
 
 class Stop(Exception):
@@ -136,6 +140,24 @@ def stay_awake() -> bool:
     return bool(ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001))  # CONTINUOUS | SYSTEM_REQUIRED
 
 
+async def start_market(market, waits=None) -> None:
+    """Conecta con el mercado. Un fallo de red se reintenta hasta que vuelva la red (`waits=None`: START_WAITS y luego
+    cada minuto), con el latido vivo para que la app lo vea encendido y no lance otro, con el aviso en la app y
+    atendiendo la orden de apagado; un error de configuración sale al momento."""
+    for wait in itertools.chain(START_WAITS, itertools.repeat(60)) if waits is None else waits:
+        try:
+            return await market.start()
+        except TRANSIENT as e:
+            log.warning("Sin conexión con el mercado al arrancar (%s): nuevo intento en %d s", type(e).__name__, wait)
+            db.set_state("boss:error", {"ts": time.time(), "error": f"sin conexión con el mercado ({type(e).__name__})"})
+        for _ in range(wait):
+            db.set_state("engine", {"pid": os.getpid(), "ts": time.time()})
+            if db.get_state("ctl:engine") == "stop":
+                raise Stop
+            await asyncio.sleep(1)
+    await market.start()  # con esperas finitas (--once), el último intento: si falla, el error sale
+
+
 async def main(once: bool = False) -> None:
     engine = db.get_state("engine")
     if engine and time.time() - engine["ts"] < 20:
@@ -161,9 +183,14 @@ async def main(once: bool = False) -> None:
                      sync.SAVE_EVERY_S // 60)
         except OSError:
             log.warning("No se puede escribir en %s: la memoria no se comparte", config.SYNC_DIR, exc_info=True)
+    # El candado y las copias desde el primer momento, también mientras espera al mercado sin red: si no, a los 10
+    # minutos sin latido otro PC arrancaría los bots sin preguntar.
+    shared_loop = asyncio.create_task(sync_loop()) if shared else None
     try:
         await _main(once)
     finally:
+        if shared_loop:
+            shared_loop.cancel()
         db.del_state("engine")
         if shared:  # la última copia, y el aviso de que este PC ya no tiene los bots
             try:
@@ -182,7 +209,7 @@ async def _main(once: bool) -> None:
         market = Market()
         make_broker = PaperBroker if config.PAPER_TRADING else CcxtBroker
     try:
-        await market.start()
+        await start_market(market, () if once else None)  # --once comprueba la instalación: sin esperas
         # Carga de SQLite la versión más alta de cada agente, con sus reglas.
         evo = EvolutionManager(notify=notifier.send, base_prompts={"macro": macro_agent.SYSTEM})
         broker = make_broker(market)
@@ -214,7 +241,7 @@ async def _main(once: bool) -> None:
                     print(f"  {v['version']:<22} {v['direction']:<8} {v['confidence']:>3}  {v['rationale']}")
             return
         await asyncio.gather(*(agent_loop(a, market, evo) for a in agents), boss_loop(boss), optimizer_loop(),
-                             alive_loop(), *([sync_loop()] if config.SYNC_DIR else []))
+                             alive_loop())
     finally:
         await market.close()
 
