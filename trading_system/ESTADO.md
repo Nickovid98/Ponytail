@@ -893,6 +893,11 @@ se adopta. Resultado:
 - **Se informa además, sin que cuente para aprobar:** el resultado sin apalancamiento (1x), con los costes del
   artículo (0,0035 USD de comisión y 0,001 USD de deslizamiento por acción), comprar y mantener el SPY en el mismo
   periodo, el número de operaciones, el acierto y la media neta por operación.
+- **Aclaración antes de ejecutar (27-12, commit aparte, aún sin datos del SPY).** En el código que publicaron los
+  autores, en cada control la posición es larga si el precio está por encima de la banda superior y del VWAP, corta si
+  está por debajo de la inferior y del VWAP, y ninguna en otro caso: el stop se aplica también al entrar. La redacción
+  de arriba omite el VWAP al entrar y, como mira la salida antes que la entrada, cerraría y volvería a abrir en el
+  mismo control pagando costes. Cuenta la versión del artículo; la otra se informa también.
 
 ## Pendientes, por orden
 
