@@ -83,6 +83,7 @@ async def boss_loop(boss: BossAgent) -> None:
         try:
             await boss.tick()
             db.del_state("boss:error")
+            notifier.alive()  # healthchecks.io: si deja de llegar, avisa de que el motor o el PC se han caído
         except Exception as e:
             log.exception("Ciclo del jefe fallido; se reintenta")
             db.set_state("boss:error", {"ts": time.time(), "error": type(e).__name__})  # la app lo enseña
@@ -192,6 +193,7 @@ async def _main(once: bool) -> None:
                 for v in b["votes"].values():
                     print(f"  {v['version']:<22} {v['direction']:<8} {v['confidence']:>3}  {v['rationale']}")
             return
+        notifier.send(f"▶️ Motor encendido: los bots vigilan {len(config.SYMBOLS)} activos")
         await asyncio.gather(*(agent_loop(a, market, evo) for a in agents), boss_loop(boss), optimizer_loop(),
                              alive_loop())
     finally:
@@ -216,3 +218,4 @@ if __name__ == "__main__":
         print("\nMotor detenido. Las posiciones abiertas siguen con su SL/TP.")
     except Stop:
         log.info("Motor apagado desde la app.")
+        notifier.send("⏹ Motor apagado desde la app: nadie vigila las posiciones simuladas hasta que vuelva a encenderse")

@@ -154,6 +154,8 @@ USE_CLAUDE = bool(_s("ANTHROPIC_API_KEY") or _s("ANTHROPIC_AUTH_TOKEN"))
 TELEGRAM_BOT_TOKEN = _s("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = _s("TELEGRAM_CHAT_ID")
 DISCORD_WEBHOOK_URL = _s("DISCORD_WEBHOOK_URL")
+NTFY_TOPIC = _s("NTFY_TOPIC")  # canal de ntfy.sh (sin cuenta); quien sepa el nombre puede leerlo: que sea difícil
+HEALTHCHECK_URL = _s("HEALTHCHECK_URL")  # dirección de latido de healthchecks.io: avisa si el motor deja de dar señales
 
 # --- Almacenamiento --------------------------------------------------------
 DB_PATH = Path(_s("DB_PATH", str(ROOT / "trades_history.db")))

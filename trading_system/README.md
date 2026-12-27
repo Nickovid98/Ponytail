@@ -75,6 +75,8 @@ está es lo propio de cada equipo:
 | `ANTHROPIC_API_KEY` | Que Claude evalúe titulares y haga los post-mortem | No |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Alertas por Telegram | No |
 | `DISCORD_WEBHOOK_URL` | Alertas por Discord | No |
+| `NTFY_TOPIC` | Alertas al móvil con ntfy, sin cuenta | No |
+| `HEALTHCHECK_URL` | Aviso si el motor o el PC se caen (healthchecks.io) | No |
 | `ALPHAVANTAGE_API_KEY` | Noticias con puntuación de sentimiento | No |
 
 `.env` está en `.gitignore`. No lo subas a ningún repositorio.
@@ -213,9 +215,46 @@ Vantage da 25 peticiones al día, así que se reparten a lo largo de 24 horas. E
 
 ## Alertas (`utils/notifier.py`)
 
-Con Telegram o Discord configurados, llega un mensaje cuando se abre o se cierra
-una posición (con su PnL neto) y en cada `BOT_DEATH` y `REBIRTH`. Los envíos van
-en segundo plano: si el servicio falla, el motor no se entera.
+Con ntfy, Telegram o Discord configurados, llega un mensaje cuando el motor se
+enciende o se apaga desde la app, cuando se abre o se cierra una posición (con su
+PnL neto), con el kill switch, cuando una cuenta de fondeo se da por perdida y en
+cada `BOT_DEATH` y `REBIRTH`. Los envíos van en segundo plano: si el servicio
+falla, el motor no se entera.
+
+**ntfy, lo más sencillo (gratis y sin cuenta):**
+1. Instala la app ntfy en el móvil (Android o iPhone).
+2. En la app pulsa "+" y suscríbete a un canal con un nombre difícil de adivinar,
+   por ejemplo `bots-` seguido de 12 letras y números al azar: quien sepa el
+   nombre puede leer los avisos.
+3. En el archivo `.env` de esta carpeta añade la línea `NTFY_TOPIC=` con ese mismo
+   nombre, guarda y reinicia la app. Al arrancar el motor llega "▶️ Motor
+   encendido": así sabes que funciona.
+
+ntfy.sh sin cuenta admite unos 250 mensajes al día; este motor manda como mucho
+unas decenas.
+
+**Aviso si el motor o el PC se caen (healthchecks.io, cuenta gratuita).** Los
+avisos de arriba los manda el propio motor, así que nadie avisa si el PC se
+apaga, se queda sin internet o el motor se cae. Para eso:
+1. Crea una cuenta en healthchecks.io y una comprobación ("Add Check") con
+   periodo ("Period") de 5 minutos y margen ("Grace") de 15 minutos.
+2. Copia su dirección de latido (empieza por `https://hc-ping.com/`) en el `.env`
+   como `HEALTHCHECK_URL=` y reinicia la app.
+3. En "Integrations" elige cómo te avisa: por correo viene puesto; también hay
+   ntfy, Telegram y otros.
+
+El motor manda el latido tras cada ciclo bueno del jefe, como mucho cada 5
+minutos: a los pocos minutos de encenderlo, la comprobación sale en verde ("up")
+en healthchecks.io. Si apagas el motor o el PC a propósito, te avisará igual:
+pausa la comprobación mientras tanto.
+
+Si un aviso no llega, el registro del motor (en la cuenta de fondeo,
+`data/motor_trades_fondeo.txt`) dice por qué, sin enseñar la clave: `HTTPError
+429` es el cupo del día agotado; `401` o `404`, una clave o una dirección mal
+copiada; y "healthchecks.io no reconoce la dirección", que `HEALTHCHECK_URL` está
+mal copiada (healthchecks.io no da error en ese caso). Las dos apps, la tuya y la
+de la cuenta de fondeo, leen el mismo `.env`: con las dos abiertas, sus avisos
+llegan al mismo canal y el latido de una tapa la caída de la otra.
 
 Para Telegram: crea un bot con @BotFather, copia el token y obtén tu `chat_id`
 escribiéndole al bot y abriendo `https://api.telegram.org/bot<TOKEN>/getUpdates`.
@@ -624,7 +663,7 @@ utils/
   trade_logger.py        operaciones, árbol genealógico y bitácora de actividad en SQLite
   token_budget.py        JSON minificado y auditoría de tokens
   cache_manager.py       caché en disco (diskcache)
-  notifier.py            Telegram y Discord
+  notifier.py            Telegram, Discord, ntfy y el latido de healthchecks.io
   exchange.py            datos de mercado (CCXT), PaperBroker y CcxtBroker
   alpha_vantage.py       noticias: Alpha Vantage + RSS
   db.py                  conexión SQLite y estado compartido

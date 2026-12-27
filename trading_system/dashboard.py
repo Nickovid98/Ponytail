@@ -824,8 +824,11 @@ def settings() -> None:
                 (True, "Precios del mercado", f"{config.EXCHANGE_ID}, sin clave en simulación"),
                 (config.USE_CLAUDE, "Clave de Anthropic", "el bot Macro puntúa titulares y los relevos los diagnostica Claude"),
                 (bool(config.EXCHANGE_API_KEY), "Claves del exchange", "solo para órdenes reales o de sandbox"),
-                (bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID) or bool(config.DISCORD_WEBHOOK_URL),
-                 "Avisos a Telegram o Discord", "aperturas, cierres y relevos en el móvil"),
+                (bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID) or bool(config.DISCORD_WEBHOOK_URL)
+                 or bool(config.NTFY_TOPIC), "Avisos al móvil (ntfy, Telegram o Discord)",
+                 "aperturas, cierres, kill switch, relevos y encendido o apagado del motor"),
+                (bool(config.HEALTHCHECK_URL), "Aviso si el motor o el PC se caen",
+                 "healthchecks.io avisa si deja de recibir el latido del motor"),
                 (bool(config.ALPHAVANTAGE_API_KEY), "Clave de Alpha Vantage", "titulares para el bot Macro")):
             st.markdown(f"{'✅' if ok else '⬜'} **{what}** · {why}")
         st.caption("Las claves van en el archivo .env de esta carpeta, nunca en la app ni en un chat.")

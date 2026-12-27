@@ -404,20 +404,28 @@ def check_tokens_and_alerts():
     sent = []
 
     class Resp:
+        text = "OK"
+
         def raise_for_status(self):
             pass
 
+    real_requests = notifier.requests
     notifier.requests = types.SimpleNamespace(post=lambda url, json, timeout: sent.append((url, json)) or Resp())
     notifier.send("nada configurado")  # sin destinos no llama a nadie
     assert sent == []
+    config.NTFY_TOPIC = "bots-SECRETO"  # ntfy, sin cuenta: basta el nombre del canal
+    notifier.send("▶️ Motor encendido")
+    assert sent == [("https://ntfy.sh", {"topic": "bots-SECRETO", "message": "▶️ Motor encendido"})], sent
+    sent.clear()
     config.TELEGRAM_BOT_TOKEN, config.TELEGRAM_CHAT_ID = "123:SECRETO", "42"
     config.DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/1/SECRETO"
     notifier.send("💀 BOT_DEATH · SMC_Scalper_v1")
     assert sent[0] == ("https://api.telegram.org/bot123:SECRETO/sendMessage",
                        {"chat_id": "42", "text": "💀 BOT_DEATH · SMC_Scalper_v1"})
     assert sent[1] == (config.DISCORD_WEBHOOK_URL, {"content": "💀 BOT_DEATH · SMC_Scalper_v1"})
+    assert sent[2] == ("https://ntfy.sh", {"topic": "bots-SECRETO", "message": "💀 BOT_DEATH · SMC_Scalper_v1"})
 
-    def boom(url, json, timeout):
+    def boom(url, json=None, timeout=None):  # como requests: el error lleva la URL, y la URL lleva la clave
         raise ConnectionError(f"no se pudo conectar a {url}")
 
     records = []
@@ -426,8 +434,36 @@ def check_tokens_and_alerts():
     notifier.log.addHandler(handler)
     notifier.requests = types.SimpleNamespace(post=boom)
     notifier.send("aviso")  # un fallo de red no rompe nada...
-    assert len(records) == 2 and not any("SECRETO" in m for m in records), records  # ...ni filtra el token al log
-    config.TELEGRAM_BOT_TOKEN = config.TELEGRAM_CHAT_ID = config.DISCORD_WEBHOOK_URL = ""
+    assert len(records) == 3 and not any("SECRETO" in m for m in records), records  # ...ni filtra el token al log
+
+    def full(url, json=None, timeout=None):  # cupo agotado: requests da el código y, en el mensaje, la URL
+        raise real_requests.HTTPError(f"429 Client Error for url: {url}", response=types.SimpleNamespace(status_code=429))
+
+    notifier.requests = types.SimpleNamespace(post=full)
+    notifier.send("aviso")  # el registro dice por qué (429: cupo agotado), sin la URL
+    assert records[3:] == [f"Aviso por {n} no entregado (HTTPError 429)" for n in ("Telegram", "Discord", "ntfy")], records
+    config.TELEGRAM_BOT_TOKEN = config.TELEGRAM_CHAT_ID = config.DISCORD_WEBHOOK_URL = config.NTFY_TOPIC = ""
+
+    # Latido para healthchecks.io: solo con su dirección puesta, como mucho cada 5 minutos, y un fallo no filtra la clave.
+    pinged = []
+    notifier.requests = types.SimpleNamespace(get=lambda url, timeout: pinged.append(url) or Resp())
+    notifier._last_ping = 0.0
+    notifier.alive()
+    assert pinged == []
+    config.HEALTHCHECK_URL = "https://hc-ping.com/SECRETO"
+    notifier.alive()
+    notifier.alive()  # demasiado pronto: no repite
+    assert pinged == [config.HEALTHCHECK_URL] and len(records) == 6, (pinged, records)  # un latido bueno no anota nada
+    for get, said in ((boom, "no entregado (ConnectionError)"), (full, "no entregado (HTTPError 429)"),
+                      (lambda url, timeout: types.SimpleNamespace(raise_for_status=lambda: None, text="OK (not found)"),
+                       "no reconoce la dirección")):  # healthchecks.io contesta 200 aunque la dirección no exista
+        notifier._last_ping -= 301
+        notifier.requests = types.SimpleNamespace(get=get)
+        notifier.alive()
+        assert said in records[-1] and "SECRETO" not in records[-1], records
+    assert len(records) == 9, records
+    config.HEALTHCHECK_URL = ""
+    notifier.requests = real_requests
 
 
 class FakeEx:
@@ -756,14 +792,20 @@ async def check_app():
                     raise RuntimeError("sin mercado")
 
         db.set_state("ctl:engine", "stop")
-        for broken, seen in ((True, "RuntimeError"), (False, None)):  # un ciclo roto se anota; uno bueno lo borra
-            ticker = Ticker()
-            ticker.broken = broken
-            try:
-                await asyncio.wait_for(engine.boss_loop(ticker), 10)
-                raise AssertionError("debió parar")
-            except engine.Stop:
-                assert (db.get_state("boss:error") or {}).get("error") == seen
+        pings, real_alive = [], notifier.alive
+        notifier.alive = lambda: pings.append(1)
+        try:
+            for broken, seen in ((True, "RuntimeError"), (False, None)):  # un ciclo roto se anota; uno bueno lo borra
+                ticker = Ticker()
+                ticker.broken = broken
+                try:
+                    await asyncio.wait_for(engine.boss_loop(ticker), 10)
+                    raise AssertionError("debió parar")
+                except engine.Stop:
+                    assert (db.get_state("boss:error") or {}).get("error") == seen
+                    assert len(pings) == (0 if broken else 1)  # el latido de healthchecks.io, solo tras un ciclo bueno
+        finally:
+            notifier.alive = real_alive
         assert Ticker.n == 2  # cada vez terminó su ciclo y salió antes del siguiente
         db.set_state("engine", {"pid": 1, "ts": time.time()})
         try:

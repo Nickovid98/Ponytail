@@ -48,14 +48,17 @@ de la cuenta de fondeo para que el motor use el código nuevo. `selfcheck.py` pa
     simulaciones.
   - En acciones, los bloques de 4 horas llevaban dentro una vela de 1 hora sin terminar (y en algunas simulaciones,
     un trozo del futuro). Corregido en vivo y en el simulador.
-- **Mejorado:** el arranque sin internet (el primer punto). De lo demás que se buscó, nada encaja o aporta; cada
-  descarte tiene su porqué en "Búsqueda de mejoras en la nube".
+- **Mejorado:** el arranque sin internet (el primer punto) y, a petición del usuario, los avisos al móvil: ntfy
+  (gratis y sin cuenta), aviso al encender y al apagar el motor, y el latido para healthchecks.io, que avisa si el PC o
+  el motor se caen. De lo demás que se buscó, nada encaja o aporta; cada descarte tiene su porqué en "Búsqueda de
+  mejoras en la nube".
 - **Examinado y descartado:** la estrategia "noise area" en el SPY, publicada en 2024: en 2024-2026 no gana ni antes
   de costes y con los nuestros pierde la mitad de la cuenta.
 - **Explicado, sin tocar:** por qué la cuenta 2 no opera. En vivo votan seis bots pero dos casi siempre se abstienen,
   y eso sube el listón respecto a las simulaciones.
-- **Lo que hace falta del usuario:** las preguntas 9 (avisos al móvil y aviso si el PC se apaga) y 10 (cuenta gratuita
-  de datos) de "Esperando respuesta", además de las que ya estaban.
+- **Lo que hace falta del usuario:** los pasos de los avisos en su PC (pregunta 9: la app ntfy y `NTFY_TOPIC` en el
+  `.env`; si quiere, la cuenta de healthchecks.io) y la pregunta 10 (cuenta gratuita de datos) de "Esperando
+  respuesta", además de las que ya estaban.
 - **No se pudo comprobar desde la nube:** lo que solo existe en Windows (el acceso directo de Inicio, que no se
   suspenda), Binance (responde 451 aquí), TopstepX real y nada que necesite claves.
 
@@ -128,11 +131,10 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
 8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
    (ver "Vuelven solos al iniciar Windows").
-9. ¿Quiere avisos en el móvil? Hoy el motor solo avisa si hay datos de Telegram o Discord en su `.env`. Dos opciones
-   nuevas, encontradas el 27-12: ntfy (gratis y sin cuenta: se instala la app y se elige un nombre de canal; habría que
-   añadirlo, son unas líneas) y healthchecks.io (gratis con cuenta, 20 comprobaciones): avisa por correo o al móvil
-   si el motor deja de dar señales de vida, también si el PC se apaga o se queda sin internet, que es lo único que el
-   propio PC no puede avisar.
+9. ~~¿Quiere avisos en el móvil?~~ Contestó "Sí, quiero avisos" el 27-12 y ya están en el código (ver "Avisos al
+   móvil (27-12)"). Le toca hacer en su PC los pasos de "Alertas" del `README.md`: instalar la app ntfy y poner
+   `NTFY_TOPIC` en su `.env`; y, si quiere que le avisen cuando el PC o el motor se caen, crear la cuenta gratuita de
+   healthchecks.io y poner `HEALTHCHECK_URL`.
 10. ¿Crea una cuenta gratuita de datos para exámenes más largos? Massive (antes Polygon) da dos años de velas de 1
    minuto a 5 peticiones por minuto; Alpaca, con una cuenta paper, da velas de acciones desde 2016 (sirve también
    para la pregunta 3). La clave se guarda en su `.env` o como secreto del entorno de la nube, nunca en el chat.
@@ -953,6 +955,28 @@ velas de 1 minuto) no se ha examinado y no se propone: necesitaría datos con cu
 probar otra versión hasta que salga es justo lo que prohíbe el protocolo. El script no se guardó en el repositorio:
 la hipótesis quedó descartada y las reglas de arriba bastan para repetirlo.
 
+**Avisos al móvil (27-12).** El usuario contestó "Sí, quiero avisos". Además de Telegram y Discord, el motor avisa ahora
+por ntfy (gratis y sin cuenta: `NTFY_TOPIC` en el `.env` y la app ntfy en el móvil), y avisa también al encenderse y
+al apagarse desde la app; el aviso de encendido sirve para comprobar que llegan. Para enterarse de lo que el propio PC
+no puede avisar (PC apagado, sin internet o motor caído), el jefe manda un latido a healthchecks.io tras cada ciclo
+bueno, como mucho cada 5 minutos, y healthchecks.io avisa si deja de llegar (`HEALTHCHECK_URL`, cuenta gratuita). La
+app enseña ambos en "Qué tienes conectado".
+- Probado con el motor de verdad en la nube (copia aparte, datos de Alpaca, canal de ntfy.sh con nombre al azar y sin
+  datos del usuario). El aviso de apagado llegó. El de encendido lo rechazó ntfy.sh con 429, "cupo diario de mensajes
+  agotado": la salida a internet de la nube la comparten muchos, y el cupo sin cuenta (unos 250 mensajes al día por
+  visitante, según un resumen de su documentación) ya lo habían gastado otros. En el PC del usuario el cupo es solo
+  suyo, y el motor manda como mucho unas decenas al día. Por eso el registro dice ahora el código del error (429: cupo
+  agotado; 401 o 404: clave o dirección mal), nunca la dirección, que lleva la clave.
+- healthchecks.io contesta "200 OK (not found)" a una dirección que no existe, así que una mal copiada pasaría
+  inadvertida: el motor lo anota en su registro. Contra un servidor local que imita esa respuesta, el motor mandó el
+  latido tras su primer ciclo bueno, anotó el aviso y se apagó limpio. healthchecks.io de verdad no se ha probado:
+  hace falta su cuenta.
+- `selfcheck.py tokens_and_alerts` y `app` detectan las ocho roturas probadas: ntfy sin enviar si es el único destino,
+  ntfy fuera de los destinos, latido sin límite de frecuencia, un fallo que escribe la clave en el registro (dos
+  roturas distintas), el registro sin el código HTTP, la dirección desconocida sin avisar y el jefe sin dar
+  el latido.
+- Techo conocido: las dos apps comparten `.env`; con las dos abiertas, el latido de una tapa la caída de la otra.
+
 ## Pendientes, por orden
 
 Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde la nube fue imposible.
@@ -972,6 +996,8 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
    marcha", "En otro PC"; la memoria de los bots es `trades_fondeo.db` (no va a GitHub). Hecho cuando en el PC nuevo el
    motor arranque solo desde el acceso directo de Inicio, la cuenta siga donde estaba y una sesión de Claude trabaje
    en esa carpeta. Entonces se apagan los bots del PC viejo y se borra su acceso directo de Inicio.
+1e. **Avisos al móvil (27-12).** Hechos en el código; faltan los pasos del usuario en su PC (pregunta 9). Hecho cuando
+   le llegue "▶️ Motor encendido" al móvil al reiniciar la app.
 2. **Aclarar el objetivo** (respuesta 2) antes de tocar nada de estrategia.
 3. **Prueba de "acciones en juego"**, solo si el usuario la elige y aporta claves de una cuenta paper de Alpaca.
    Falta un cargador de velas de acciones de Alpaca (5 minutos, dos años o más, universo amplio) y elegir cada
@@ -1082,7 +1108,8 @@ Comprobado en Linux, en la nube:
 - 27-12: el motor de verdad sin acceso al mercado (Binance responde 451 desde la nube) sigue vivo reintentando, con
   el latido al día y el aviso para la app, y se apaga limpio (código 0) con el botón de apagar o al cerrarse la app.
   Con datos reales de Alpaca, las velas de cripto acaban ya en una cerrada. El cierre total de TopstepX que sigue
-  tras un fallo, solo contra la API falsa.
+  tras un fallo, solo contra la API falsa. Los avisos: ntfy.sh de verdad (con el cupo compartido de la nube) y el
+  latido de healthchecks.io contra un servidor local que lo imita.
 - Las dos llamadas a Claude (bot Macro y diagnóstico de cada relevo), revisadas el 15-11 contra el SDK
   instalado (`anthropic` 2.8): salida estructurada con `messages.parse`, esfuerzo bajo, sin parámetros
   retirados, y una negativa o una respuesta cortada acaban en voto neutral o en la regla fija. Solo se han
@@ -1288,3 +1315,5 @@ del usuario.
     - Examinada con el protocolo y descartada: "noise area" en el SPY (preinscrita en el commit fc3d954, aclarada en
       c242c0d antes de descargar los datos).
     - Preguntas nuevas para el usuario: avisos al móvil y cuentas gratuitas de datos (9 y 10).
+    - "Sí, quiero avisos": ntfy sin cuenta, aviso al encender y al apagar el motor y latido para healthchecks.io
+      (`utils/notifier.py`, pasos en "Alertas" del `README.md`).
