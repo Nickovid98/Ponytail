@@ -441,12 +441,19 @@ def check_tokens_and_alerts():
         calls.append(("DELETE", url, "", {}))
         return Resp()
 
+    def down(url, data=None, headers=None, timeout=None, json=None):
+        raise ConnectionError(f"no se pudo conectar a {url}")
+
     notifier.requests = types.SimpleNamespace(post=post, delete=delete)
     db.del_state("notify:ntfy")
+    db.del_state("notify:beat")
     notifier.send("sin canal")
     notifier.alive("PC-A")
     notifier.stopped("PC-A")
     assert calls == [] and notifier.test() is False  # sin canal activado, nada
+    r = subprocess.run([sys.executable, "-c", "import config; print(config.NTFY_SERVER)"], cwd=config.ROOT,
+                       env=os.environ | {"NTFY_SERVER": ""}, capture_output=True, text=True)
+    assert r.stdout.strip() == "https://ntfy.sh", r  # la línea vacía de la plantilla .env no deja los avisos sin servidor
     topic = notifier.new_topic()
     assert re.fullmatch(r"mesa-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}", topic) and topic != notifier.new_topic()
     db.set_state("notify:ntfy", {"topic": topic})
@@ -456,43 +463,73 @@ def check_tokens_and_alerts():
     assert [(c[0], c[1], c[2], c[3]["Priority"]) for c in calls] == [
         ("POST", url, "📈 LONG BTC/USDT:USDT", "3"), ("POST", url, "🛑 KILL SWITCH · pérdida diaria", "4")], calls
     calls.clear()
-    notifier.alive("PC-A")  # el latido: con el mismo id sustituye al aviso programado anterior
-    assert len(calls) == 1 and calls[0][1] == url and "PC-A" in calls[0][2]
-    assert calls[0][3]["X-Sequence-ID"] == "vida" and calls[0][3]["X-Delay"] == notifier.LIFE_DELAY
+    # El latido. En ntfy.sh otro mensaje con el mismo id no sustituye a uno programado (llegan los dos): primero se anula
+    # el anterior y luego se programa el nuevo. Y con 250 mensajes al día sin cuenta, y la anulación contando, como
+    # mucho 100 al día.
+    notifier.alive("PC-A")
+    assert [c[:2] for c in calls] == [("DELETE", url + "/vida"), ("POST", url)] and "PC-A" in calls[1][2], calls
+    assert calls[1][3]["X-Sequence-ID"] == "vida" and calls[1][3]["X-Delay"] == notifier.LIFE_DELAY
+    assert time.time() - db.get_state("notify:beat")["ts"] < 5  # la app enseña cuándo latió
+    assert 2 * 86400 / notifier.LIFE_EVERY_S <= 100 and notifier.LIFE_DELAY_S > notifier.LIFE_EVERY_S
     calls.clear()
-    assert notifier.test() and [c[3].get("X-Delay") for c in calls] == [None, "1m", "1m"]  # el botón «Probar»
-    assert calls[1][3]["X-Sequence-ID"] == calls[2][3]["X-Sequence-ID"] != "vida"  # sin tocar el aviso de verdad
+    db.set_state("notify:beat", {"ts": time.time() - 3 * 3600})  # tres horas sin latir: el de «sin señales» llegó
+    notifier.alive("PC-B")
+    assert len(calls) == 3 and "vuelven a dar señales" in calls[2][2] and "PC-B" in calls[2][2], calls
+    calls.clear()
+    assert notifier.test()  # «Probar»: uno ahora, y al minuto uno programado; antes otro se anula, como en cada latido
+    assert [(c[0], c[3].get("X-Sequence-ID"), c[3].get("X-Delay")) for c in calls] == [
+        ("POST", None, None), ("POST", "prueba-anulada", "1m"), ("DELETE", None, None), ("POST", "prueba", "1m")], calls
+    assert calls[2][1] == url + "/prueba-anulada"  # sin tocar el aviso de verdad
     calls.clear()
 
-    async def no_market(once):
-        pass
+    async def stopping(once):  # el motor encendido un momento y apagado desde la app
+        await asyncio.sleep(0.3)
 
-    real_main, engine._main = engine._main, no_market
-    try:  # el motor, al terminar (main.py main), avisa de que se apaga y anula el de «sin señales»
+    async def broken(once):  # el motor encendido un momento y caído por un error
+        await asyncio.sleep(0.3)
+        raise RuntimeError("fallo de prueba")
+
+    real_main = engine._main
+    try:
         db.del_state("engine")
-        asyncio.run(engine.main())
+        engine._main = stopping
+        asyncio.run(engine.main())  # avisa al encender, arma el de «sin señales», y al apagar avisa, lo anula y olvida
+        assert any("encendidos" in c[2] for c in calls) and any(c[3].get("X-Sequence-ID") == "vida" for c in calls)
+        assert [c[:2] for c in calls[-2:]] == [("POST", url), ("DELETE", url + "/vida")] and "apagados" in calls[-2][2]
+        assert db.get_state("notify:beat") is None, calls
+        calls.clear()
+        engine._main = broken
+        try:
+            asyncio.run(engine.main())
+            raise AssertionError("la caída debió salir")
+        except RuntimeError:
+            pass
+        # Una caída avisa y no anula el de «sin señales» (solo la anulación del latido), que llega si este no llega.
+        assert calls[-1][0] == "POST" and "💥" in calls[-1][2] and "RuntimeError" in calls[-1][2], calls
+        assert [c[0] for c in calls].count("DELETE") == 1 and db.get_state("notify:beat") is not None, calls
     finally:
         engine._main = real_main
-    assert [c[0] for c in calls] == ["POST", "DELETE"] and "apagados" in calls[0][2] and calls[1][1] == url + "/vida"
     calls.clear()
-
-    def down(url, data=None, headers=None, timeout=None, json=None):
-        raise ConnectionError(f"no se pudo conectar a {url}")
-
-    notifier.requests = types.SimpleNamespace(post=down, delete=delete)
+    notifier.requests = types.SimpleNamespace(post=down, delete=down)
     records.clear()
     notifier.stopped("PC-A")  # sin red al apagarse: no se anula el programado, que llegará solo
     assert calls == [] and records and not any(topic in m for m in records), records  # ni el canal (la llave) al log
+    assert db.get_state("notify:beat") is not None and notifier.quiet() is False  # «Desactivar» no borra si no anuló
+    notifier.requests = types.SimpleNamespace(post=post, delete=down)
+    notifier.stopped("PC-A")  # el aviso llega pero no se anula el programado: llegará igual, y el latido no se olvida
+    assert "apagados" in calls[-1][2] and db.get_state("notify:beat") is not None, calls
+    calls.clear()
     notifier.requests = types.SimpleNamespace(post=post, delete=delete)
 
-    async def one_beat():  # el motor encendido renueva el latido
+    async def one_beat():  # el motor encendido arma el aviso al momento de activar el canal
         beat = asyncio.create_task(engine.life_loop())
         await asyncio.sleep(0.2)
         beat.cancel()
 
     asyncio.run(one_beat())
-    assert calls and calls[0][3]["X-Sequence-ID"] == "vida"
+    assert [c[0] for c in calls] == ["DELETE", "POST"] and calls[1][3]["X-Sequence-ID"] == "vida", calls
     db.del_state("notify:ntfy")
+    db.del_state("notify:beat")
     notifier.requests = real_requests
 
 

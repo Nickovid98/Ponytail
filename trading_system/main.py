@@ -121,14 +121,23 @@ async def sync_loop() -> None:
 
 
 async def life_loop() -> None:
-    """Aviso al móvil si los bots dejan de dar señales (PC apagado, sin internet, motor colgado): cada latido reprograma
-    un aviso que ntfy solo entrega si deja de llegar (notifier.alive). Sin canal activado no hace nada."""
+    """Aviso al móvil si los bots dejan de dar señales (PC apagado, sin internet, motor colgado): cada
+    notifier.LIFE_EVERY_S, y al momento si se acaba de activar el canal en la app, anula el aviso programado y programa
+    otro (notifier.alive). Un latido fallido se reintenta cada minuto. Sin canal activado no hace nada."""
+    last, where = 0.0, None
     while True:
         try:
-            await asyncio.to_thread(notifier.alive, sync.PC)
+            url = notifier.channel()
+            if url and (url != where or time.time() - last >= notifier.LIFE_EVERY_S):
+                await asyncio.to_thread(notifier.alive, sync.PC)
+                last, where = time.time(), url
         except Exception as e:
-            log.warning("No se pudo renovar el aviso de «sin señales» (%s)", type(e).__name__)
-        await asyncio.sleep(notifier.LIFE_EVERY_S)
+            log.warning("No se pudo renovar el aviso de «sin señales» (%s); se reintenta en un minuto", type(e).__name__)
+            try:  # la app lo enseña en Ajustes
+                db.set_state("notify:beat", {**(db.get_state("notify:beat") or {}), "error": type(e).__name__})
+            except Exception:
+                pass
+        await asyncio.sleep(60)
 
 
 async def optimizer_loop() -> None:
@@ -197,11 +206,29 @@ async def main(once: bool = False) -> None:
     # El candado y las copias desde el primer momento, también mientras espera al mercado sin red: si no, a los 10
     # minutos sin latido otro PC arrancaría los bots sin preguntar.
     shared_loop = asyncio.create_task(sync_loop()) if shared else None
+    life = None
+    if not once:  # al móvil, con el aviso de «sin señales» armado desde el primer momento, también sin mercado
+        notifier.send(f"🟢 Bots encendidos en el PC {sync.PC}.")
+        life = asyncio.create_task(life_loop())
+    crash = None
     try:
         await _main(once)
+    except (Stop, KeyboardInterrupt, asyncio.CancelledError):
+        raise
+    except BaseException as e:  # una caída, no una parada: la app no lo vuelve a encender
+        crash = type(e).__name__
+        raise
     finally:
-        if shared_loop:
-            shared_loop.cancel()
+        for task in (shared_loop, life):
+            if task:
+                task.cancel()
+        try:  # antes de soltar el candado y con tiempos cortos
+            if not once and crash:
+                notifier.crashed(sync.PC, crash)  # sin anular el de «sin señales», que llega igual si este no llega
+            elif not once:
+                notifier.stopped(sync.PC)
+        except Exception:
+            log.warning("No se pudo avisar al móvil del apagado", exc_info=True)
         db.del_state("engine")
         if shared:  # la última copia, y el aviso de que este PC ya no tiene los bots
             try:
@@ -209,8 +236,6 @@ async def main(once: bool = False) -> None:
                 sync.beat("apagado")
             except Exception:
                 log.warning("No se pudo dejar la última copia en %s", config.SYNC_DIR, exc_info=True)
-        if not once:
-            notifier.stopped(sync.PC)  # el aviso al móvil, y se anula el de «sin señales»
 
 
 async def _main(once: bool) -> None:
@@ -253,9 +278,8 @@ async def _main(once: bool) -> None:
                 for v in b["votes"].values():
                     print(f"  {v['version']:<22} {v['direction']:<8} {v['confidence']:>3}  {v['rationale']}")
             return
-        notifier.send(f"🟢 Bots encendidos en el PC {sync.PC}.")
         await asyncio.gather(*(agent_loop(a, market, evo) for a in agents), boss_loop(boss), optimizer_loop(),
-                             alive_loop(), life_loop())
+                             alive_loop())
     finally:
         await market.close()
 

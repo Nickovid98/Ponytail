@@ -35,8 +35,9 @@ Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el m
   `OneDrive\Ponytail`) monta la mesa en otro PC, la memoria de la cuenta viaja por OneDrive con candado de un PC a la
   vez, y el lanzador trae de GitHub las mejoras al arrancar. El repositorio `Ponytail` es público: el código y este
   archivo los puede leer cualquiera (pregunta 11).
-- **Avisos al móvil (26-12).** Con la app ntfy, gratis y sin cuenta; se activan en la app (Ajustes). Falta reiniciar
-  los bots para que el motor los mande, y la revisión con varios agentes (ver "Avisos al móvil con ntfy").
+- **Avisos al móvil (26 y 27-12).** Con la app ntfy, gratis y sin cuenta; se activan en la app de la cuenta de fondeo
+  (Ajustes). Revisados con varios agentes y probados contra ntfy.sh de verdad (ver "Avisos al móvil con ntfy"). Falta
+  que el usuario los active y pulse "Probar" en su móvil.
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
@@ -1045,32 +1046,57 @@ si se quita.
 entonces el que guarde después no sube nada y la app lo avisa. Las mejoras se cargan al abrir el lanzador, no mientras
 corre. La pregunta del lanzador espera a que alguien conteste, también al iniciar Windows.
 
-## Avisos al móvil con ntfy (26-12)
+## Avisos al móvil con ntfy (26 y 27-12)
 
 **Qué pidió.** "Sí, prepáralos": avisos al móvil cuando los bots operen o se apaguen (pregunta 9).
 
 **Qué se hizo.** La app ntfy, gratis y sin cuenta. En la app, Ajustes → "Avisos al móvil" crea un canal al azar
 (`mesa-xxxx-xxxx-xxxx`, 60 bits) que se guarda en la base de datos (`kv` `notify:ntfy`), no en `.env` ni en git, y viaja
 con la memoria por OneDrive. Llegan los avisos que ya había (aperturas, cierres, kill switch, relevos, muertes de bots)
-y además "bots encendidos" y "bots apagados" (`utils/notifier.py`, `main.py`). Si el PC se apaga o se queda sin
-internet avisa el propio ntfy: cada 10 minutos el motor reprograma un mensaje a 25 minutos con el mismo id
-(`X-Sequence-ID`), que sustituye al anterior; si deja de llegar, ntfy lo entrega. Al apagarse a propósito se avisa y se
-anula ese mensaje, solo si el aviso de apagado llegó. "Probar" manda uno ahora y otro programado al minuto, publicado
-dos veces con el mismo id: si llegan dos, sustituir no funciona en ntfy.sh.
+y además "bots encendidos", "bots apagados", "el motor se cayó" (no vuelve a arrancar solo) y "los bots vuelven a dar
+señales" (`utils/notifier.py`, `main.py`). Si el PC se apaga o se queda sin internet avisa el propio ntfy: el motor
+deja programado un mensaje a 45 minutos y cada 30 lo anula (DELETE) y programa otro (`notifier.alive`); si deja de
+hacerlo, ntfy lo entrega. Un latido fallido se reintenta cada minuto, y al activar el canal se arma al momento. Al
+apagarse en orden avisa y anula el programado, solo si su aviso llegó; si se cae por un error, avisa y no lo anula.
+Ajustes enseña si el motor renovó el aviso y hace cuánto (`notify:beat`). "Probar" manda uno ahora y otro programado
+al minuto, y antes programa y anula un tercero con ❌, como hace cada latido: si el ❌ llega, anular no funciona.
 
-**Comprobado.** `selfcheck.py tokens_and_alerts`, con un ntfy falso: sin canal no se envía nada, lo grave va con más
-prioridad, el latido lleva el id y el retraso, al terminar el motor avisa y anula, sin red no anula y el canal no llega
-al log, y el motor encendido renueva el latido. Falla con cada una de las cinco reglas rotas a propósito. La app, en
-una copia con `AppTest`: activar enseña el canal, probar sin red avisa del fallo y desactivar lo borra.
+**Probado contra ntfy.sh de verdad (27-12, con un canal al azar y textos de prueba).** Otro mensaje programado con el
+mismo id (`X-Sequence-ID`) NO sustituye al anterior: llegaron los dos. La primera versión (23bf366) contaba con eso y
+habría mandado un falso "no dan señales" cada 10 minutos; no llegó a usarse, porque el canal no estaba activado. DELETE
+del id anula todos los programados con él, y uno programado después llega. Sin cuenta, ntfy.sh da 250 mensajes al día
+por conexión (`/v1/account`), la anulación cuenta como uno y guarda los mensajes 12 horas: un latido cada 30 minutos
+gasta 96 y deja sitio a los demás avisos (192 con las dos apps activadas).
 
-**Sin comprobar.** Nada se ha enviado a ntfy.sh de verdad: que allí se sustituya un mensaje programado lo dice su
-documentación, y lo prueba el botón "Probar" en el móvil del usuario. El tope diario de mensajes de ntfy.sh sin cuenta
-no figura en su documentación (una reseña dice 250; el latido gasta 144). Falta la revisión con varios agentes: se
-cortó por el límite de uso de Claude. Los bots de este PC siguen con el código anterior hasta que se reinicien.
+**Revisión con varios agentes (27-12, 3 enfoques y 6 verificaciones).** Confirmó y se arregló: la línea
+`NTFY_SERVER=` de la plantilla `.env.example`, que en un PC nuevo dejaba los avisos sin servidor; "Probar" no veía si
+el motor latía (ahora Ajustes lo enseña); una caída del motor se anunciaba como parada normal y anulaba el aviso, y
+tras un corte nunca llegaba el "ya vuelven". También, sin verificar pero arreglado: el aviso de apagado va antes de
+soltar el candado y con tiempos cortos, "Desactivar" no borra el canal si ntfy no confirma la anulación, y el latido
+arranca con el motor y no al conectar con el mercado. Un verificador refutó que "Probar" no detectaba el fallo de
+sustituir; la prueba real le quitó la razón.
+
+**Comprobado.** `selfcheck.py tokens_and_alerts`, con un ntfy falso: sin canal no se envía nada; con la línea vacía de
+la plantilla el servidor es ntfy.sh; lo grave va con más prioridad; el latido anula y luego programa, con su id y su
+retraso, y gasta como mucho 100 mensajes al día; tras tres horas sin latir avisa de que vuelven; "Probar" anula su ❌;
+al apagar en orden avisa, anula y olvida el latido; una caída avisa con 💥 y no anula; sin red, o si ntfy no confirma
+la anulación, no olvida el latido; el canal no llega al log; "Desactivar" se niega si no anuló, y el motor arma el aviso
+al activar el canal. Falla con cada una de esas ocho reglas rotas a propósito. La app, en una copia con `AppTest` y un
+ntfy falso local: activar, probar, el estado del latido y desactivar con y sin red.
+
+**Sin comprobar.** El móvil: que la app ntfy enseñe bien los avisos y que las anulaciones de cada latido no se vean
+(en iPhone, nada probado). Lo dirá "Probar" en el móvil del usuario.
 
 **Techo (ponytail).** El nombre del canal es la llave (quien lo sepa lee y publica) y ntfy.sh guarda los mensajes 12
-horas: los avisos solo llevan operaciones simuladas y el nombre del PC. El de "sin señales" llega 25 minutos después del
-último latido, y no salta si el motor late pero no tiene mercado (eso lo enseña la app).
+horas: los avisos solo llevan operaciones simuladas y el nombre del PC. El de "sin señales" llega entre 15 y 45 minutos
+después de que el motor deje de latir, y no salta si el motor late pero no tiene mercado (eso lo enseña la app). Con
+más de 250 mensajes en un día, ntfy.sh corta hasta el día siguiente: no se puede anular el programado y llega un falso
+"sin señales".
+
+**Apagón del 27-12.** A las 08:50 se cortó la red y hacia las 08:55 el PC se apagó de golpe (el motor no pudo cerrar en
+orden). Al volver, el lanzador esperó a OneDrive, trajo la memoria y arrancó solo a las 08:59, con el código de los
+avisos. El candado de OneDrive quedó lleno de ceros (Windows no llegó a escribirlo): `sync.holder` lo toma como "nadie"
+y el motor lo reescribió al arrancar. La copia de OneDrive y la memoria local pasaron la comprobación de integridad.
 
 ## Pendientes, por orden
 
@@ -1413,4 +1439,7 @@ del usuario.
       caché de velas caduca al cerrar la vela en curso, y TopstepX también da solo velas cerradas.
 24. **26-12, avisos al móvil.** "Sí, prepáralos".
     - ntfy, gratis y sin cuenta: el canal se crea en la app y viaja con la memoria (`utils/notifier.py`).
-    - Aviso si los bots dejan de dar señales: un mensaje programado que el latido sustituye cada 10 minutos.
+    - Aviso si los bots dejan de dar señales: un mensaje programado que el latido anula y vuelve a programar cada 30
+      minutos (en ntfy.sh sustituirlo con el mismo id no funciona: probado el 27-12).
+    - 27-12: revisados con varios agentes; arreglados el servidor vacío de la plantilla, la caída anunciada como
+      parada, el "ya vuelven" y el estado del latido en la app.

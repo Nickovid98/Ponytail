@@ -796,6 +796,22 @@ def watch_room() -> None:
 
 
 # --- 6. Ajustes --------------------------------------------------------------
+@st.fragment(run_every=20)
+def life_status() -> None:
+    """Si el motor de esta app renueva de verdad el aviso de «sin señales», que «Probar» no puede ver."""
+    engine, beat = db.get_state("engine"), db.get_state("notify:beat") or {}
+    if not (engine and time.time() - engine["ts"] < 20):
+        st.info("Con el motor apagado no llega ningún aviso: empiezan al encenderlo.")
+    elif beat.get("error"):
+        st.warning(f"El motor no consigue renovar el aviso de «sin señales» ({beat['error']}): ¿hay internet? "
+                   "Lo reintenta cada minuto.")
+    elif beat.get("ts") and time.time() - beat["ts"] < notifier.LIFE_EVERY_S + 300:
+        st.success(f"El motor renovó el aviso de «sin señales» hace {(time.time() - beat['ts']) / 60:.0f} min.")
+    else:
+        st.warning("El motor aún no renueva el aviso de «sin señales». Si en dos minutos sigue así, cierra la ventana "
+                   "de los bots y ábrela otra vez: puede que el motor lleve el código anterior.")
+
+
 def settings() -> None:
     left, right = st.columns([3, 2])
     with left:
@@ -840,23 +856,27 @@ def settings() -> None:
         ntfy = db.get_state("notify:ntfy")
         if not ntfy:
             st.markdown("Gratis y sin cuenta, con la app **ntfy**: cada operación, el kill switch y los relevos, cuándo "
-                        "se encienden y se apagan los bots, y un aviso si dejan de dar señales (PC apagado o sin "
-                        "internet) a los 25 minutos.")
+                        "se encienden, se apagan o se cae el motor, y un aviso si los bots dejan de dar señales (PC "
+                        "apagado o sin internet) en menos de 45 minutos.")
             if st.button("Activar avisos al móvil", type="primary"):
+                db.del_state("notify:beat")
                 db.set_state("notify:ntfy", {"topic": notifier.new_topic()})
                 st.rerun()
         else:
             st.markdown("1. Instala **ntfy** en el móvil (Google Play o App Store).\n"
                         f"2. En la app, pulsa **+** y escribe este canal: `{ntfy['topic']}`\n"
-                        "3. Pulsa **Probar**: llega un aviso ahora y otro al minuto, como el de «sin señales». Si al "
-                        "minuto llegan dos, algo falla: díselo a Claude.")
+                        "3. Pulsa **Probar**: llega un aviso ahora y otro al minuto, como el de «sin señales». Si llega "
+                        "uno con ❌, algo falla: díselo a Claude.")
             a, b = st.columns(2)
             if a.button("Probar", type="primary", width="stretch"):
                 st.toast("Enviado: mira el móvil." if notifier.test() else "No se pudo enviar: ¿hay internet?")
             if b.button("Desactivar", width="stretch"):
-                notifier.quiet()
-                db.del_state("notify:ntfy")
-                st.rerun()
+                if notifier.quiet():  # si ntfy no anula el programado, el canal se queda: si no, llegaría igual
+                    db.del_state("notify:ntfy")
+                    db.del_state("notify:beat")
+                    st.rerun()
+                st.toast("No se pudo desactivar: ¿hay internet? Inténtalo otra vez.")
+            life_status()
             st.caption("El nombre del canal es la llave: quien lo sepa puede leer los avisos (solo llevan operaciones "
                        "simuladas y el nombre del PC). No lo compartas; si se escapa, desactiva y vuelve a activar.")
         tok = token_budget.today()

@@ -79,7 +79,7 @@ app orb backtest alpaca topstepx funded fx scenarios public prop sync`. Solo `ba
 Motor y app solo se hablan por la tabla `kv`. Órdenes de la app: `ctl:kill`, `ctl:mode`, `ctl:params`,
 `ctl:bench`, `ctl:auto_opt`, `ctl:engine` ("stop"). Estado del motor: `engine` (latido `{pid, ts}`), `account`,
 `fund` y `fund:history` (cuenta de fondeo simulada),
-`scenarios:ranking`, `weights`, `boss:error`, `boss:{símbolo}`, `signal:{bot}:{símbolo}`, `status:{bot}:{símbolo}`, `approve:{símbolo}`, `sync:saved` y `sync:conflict` (memoria entre PCs), `notify:ntfy` (canal de avisos al móvil).
+`scenarios:ranking`, `weights`, `boss:error`, `boss:{símbolo}`, `signal:{bot}:{símbolo}`, `status:{bot}:{símbolo}`, `approve:{símbolo}`, `sync:saved` y `sync:conflict` (memoria entre PCs), `notify:ntfy` (canal de avisos al móvil) y `notify:beat` (su último latido).
 
 ## Cómo comprobar cada tipo de cambio
 
