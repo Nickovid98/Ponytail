@@ -35,6 +35,8 @@ Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el m
   `OneDrive\Ponytail`) monta la mesa en otro PC, la memoria de la cuenta viaja por OneDrive con candado de un PC a la
   vez, y el lanzador trae de GitHub las mejoras al arrancar. El repositorio `Ponytail` es público: el código y este
   archivo los puede leer cualquiera (pregunta 11).
+- **Avisos al móvil (26-12).** Con la app ntfy, gratis y sin cuenta; se activan en la app (Ajustes). Falta reiniciar
+  los bots para que el motor los mande, y la revisión con varios agentes (ver "Avisos al móvil con ntfy").
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
@@ -133,7 +135,7 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
 8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
    (ver "Vuelven solos al iniciar Windows").
-9. ¿Quiere avisos en el móvil? Hoy el motor solo avisa si hay datos de Telegram o Discord en su `.env`. Dos opciones
+9. Hecho el 26-12 con ntfy (ver "Avisos al móvil con ntfy"). Era: ¿Quiere avisos en el móvil? Hoy el motor solo avisa si hay datos de Telegram o Discord en su `.env`. Dos opciones
    nuevas, encontradas el 27-12: ntfy (gratis y sin cuenta: se instala la app y se elige un nombre de canal; habría que
    añadirlo, son unas líneas) y healthchecks.io (gratis con cuenta, 20 comprobaciones): avisa por correo o al móvil
    si el motor deja de dar señales de vida, también si el PC se apaga o se queda sin internet, que es lo único que el
@@ -1043,6 +1045,33 @@ si se quita.
 entonces el que guarde después no sube nada y la app lo avisa. Las mejoras se cargan al abrir el lanzador, no mientras
 corre. La pregunta del lanzador espera a que alguien conteste, también al iniciar Windows.
 
+## Avisos al móvil con ntfy (26-12)
+
+**Qué pidió.** "Sí, prepáralos": avisos al móvil cuando los bots operen o se apaguen (pregunta 9).
+
+**Qué se hizo.** La app ntfy, gratis y sin cuenta. En la app, Ajustes → "Avisos al móvil" crea un canal al azar
+(`mesa-xxxx-xxxx-xxxx`, 60 bits) que se guarda en la base de datos (`kv` `notify:ntfy`), no en `.env` ni en git, y viaja
+con la memoria por OneDrive. Llegan los avisos que ya había (aperturas, cierres, kill switch, relevos, muertes de bots)
+y además "bots encendidos" y "bots apagados" (`utils/notifier.py`, `main.py`). Si el PC se apaga o se queda sin
+internet avisa el propio ntfy: cada 10 minutos el motor reprograma un mensaje a 25 minutos con el mismo id
+(`X-Sequence-ID`), que sustituye al anterior; si deja de llegar, ntfy lo entrega. Al apagarse a propósito se avisa y se
+anula ese mensaje, solo si el aviso de apagado llegó. "Probar" manda uno ahora y otro programado al minuto, publicado
+dos veces con el mismo id: si llegan dos, sustituir no funciona en ntfy.sh.
+
+**Comprobado.** `selfcheck.py tokens_and_alerts`, con un ntfy falso: sin canal no se envía nada, lo grave va con más
+prioridad, el latido lleva el id y el retraso, al terminar el motor avisa y anula, sin red no anula y el canal no llega
+al log, y el motor encendido renueva el latido. Falla con cada una de las cinco reglas rotas a propósito. La app, en
+una copia con `AppTest`: activar enseña el canal, probar sin red avisa del fallo y desactivar lo borra.
+
+**Sin comprobar.** Nada se ha enviado a ntfy.sh de verdad: que allí se sustituya un mensaje programado lo dice su
+documentación, y lo prueba el botón "Probar" en el móvil del usuario. El tope diario de mensajes de ntfy.sh sin cuenta
+no figura en su documentación (una reseña dice 250; el latido gasta 144). Falta la revisión con varios agentes: se
+cortó por el límite de uso de Claude. Los bots de este PC siguen con el código anterior hasta que se reinicien.
+
+**Techo (ponytail).** El nombre del canal es la llave (quien lo sepa lee y publica) y ntfy.sh guarda los mensajes 12
+horas: los avisos solo llevan operaciones simuladas y el nombre del PC. El de "sin señales" llega 25 minutos después del
+último latido, y no salta si el motor late pero no tiene mercado (eso lo enseña la app).
+
 ## Pendientes, por orden
 
 Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde la nube fue imposible.
@@ -1382,3 +1411,6 @@ del usuario.
     - Revisada con varios agentes y traída a la rama de trabajo esa misma noche, con permiso del usuario; al juntarla
       con la memoria compartida, el latido del candado pasa a correr también mientras el motor espera a la red; la
       caché de velas caduca al cerrar la vela en curso, y TopstepX también da solo velas cerradas.
+24. **26-12, avisos al móvil.** "Sí, prepáralos".
+    - ntfy, gratis y sin cuenta: el canal se crea en la app y viaja con la memoria (`utils/notifier.py`).
+    - Aviso si los bots dejan de dar señales: un mensaje programado que el latido sustituye cada 10 minutos.

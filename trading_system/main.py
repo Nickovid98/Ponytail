@@ -120,6 +120,17 @@ async def sync_loop() -> None:
             log.warning("No se pudo guardar la memoria en %s; se reintenta", config.SYNC_DIR, exc_info=True)
 
 
+async def life_loop() -> None:
+    """Aviso al móvil si los bots dejan de dar señales (PC apagado, sin internet, motor colgado): cada latido reprograma
+    un aviso que ntfy solo entrega si deja de llegar (notifier.alive). Sin canal activado no hace nada."""
+    while True:
+        try:
+            await asyncio.to_thread(notifier.alive, sync.PC)
+        except Exception as e:
+            log.warning("No se pudo renovar el aviso de «sin señales» (%s)", type(e).__name__)
+        await asyncio.sleep(notifier.LIFE_EVERY_S)
+
+
 async def optimizer_loop() -> None:
     if db.get_state("optimizer:last_run") is None:
         db.set_state("optimizer:last_run", time.time())  # la primera semana empieza hoy
@@ -198,6 +209,8 @@ async def main(once: bool = False) -> None:
                 sync.beat("apagado")
             except Exception:
                 log.warning("No se pudo dejar la última copia en %s", config.SYNC_DIR, exc_info=True)
+        if not once:
+            notifier.stopped(sync.PC)  # el aviso al móvil, y se anula el de «sin señales»
 
 
 async def _main(once: bool) -> None:
@@ -240,8 +253,9 @@ async def _main(once: bool) -> None:
                 for v in b["votes"].values():
                     print(f"  {v['version']:<22} {v['direction']:<8} {v['confidence']:>3}  {v['rationale']}")
             return
+        notifier.send(f"🟢 Bots encendidos en el PC {sync.PC}.")
         await asyncio.gather(*(agent_loop(a, market, evo) for a in agents), boss_loop(boss), optimizer_loop(),
-                             alive_loop())
+                             alive_loop(), life_loop())
     finally:
         await market.close()
 

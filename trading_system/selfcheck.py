@@ -428,6 +428,72 @@ def check_tokens_and_alerts():
     notifier.send("aviso")  # un fallo de red no rompe nada...
     assert len(records) == 2 and not any("SECRETO" in m for m in records), records  # ...ni filtra el token al log
     config.TELEGRAM_BOT_TOKEN = config.TELEGRAM_CHAT_ID = config.DISCORD_WEBHOOK_URL = ""
+    # ntfy, al móvil y sin cuenta: el canal se activa en la app y vive en la base de datos, no en .env.
+    import re
+    import requests as real_requests
+    calls = []
+
+    def post(url, data=None, headers=None, timeout=None, json=None):
+        calls.append(("POST", url, data.decode("utf-8"), headers or {}))
+        return Resp()
+
+    def delete(url, timeout=None):
+        calls.append(("DELETE", url, "", {}))
+        return Resp()
+
+    notifier.requests = types.SimpleNamespace(post=post, delete=delete)
+    db.del_state("notify:ntfy")
+    notifier.send("sin canal")
+    notifier.alive("PC-A")
+    notifier.stopped("PC-A")
+    assert calls == [] and notifier.test() is False  # sin canal activado, nada
+    topic = notifier.new_topic()
+    assert re.fullmatch(r"mesa-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}", topic) and topic != notifier.new_topic()
+    db.set_state("notify:ntfy", {"topic": topic})
+    url = f"{config.NTFY_SERVER}/{topic}"
+    notifier.send("📈 LONG BTC/USDT:USDT")
+    notifier.send("🛑 KILL SWITCH · pérdida diaria")  # lo grave, con más prioridad
+    assert [(c[0], c[1], c[2], c[3]["Priority"]) for c in calls] == [
+        ("POST", url, "📈 LONG BTC/USDT:USDT", "3"), ("POST", url, "🛑 KILL SWITCH · pérdida diaria", "4")], calls
+    calls.clear()
+    notifier.alive("PC-A")  # el latido: con el mismo id sustituye al aviso programado anterior
+    assert len(calls) == 1 and calls[0][1] == url and "PC-A" in calls[0][2]
+    assert calls[0][3]["X-Sequence-ID"] == "vida" and calls[0][3]["X-Delay"] == notifier.LIFE_DELAY
+    calls.clear()
+    assert notifier.test() and [c[3].get("X-Delay") for c in calls] == [None, "1m", "1m"]  # el botón «Probar»
+    assert calls[1][3]["X-Sequence-ID"] == calls[2][3]["X-Sequence-ID"] != "vida"  # sin tocar el aviso de verdad
+    calls.clear()
+
+    async def no_market(once):
+        pass
+
+    real_main, engine._main = engine._main, no_market
+    try:  # el motor, al terminar (main.py main), avisa de que se apaga y anula el de «sin señales»
+        db.del_state("engine")
+        asyncio.run(engine.main())
+    finally:
+        engine._main = real_main
+    assert [c[0] for c in calls] == ["POST", "DELETE"] and "apagados" in calls[0][2] and calls[1][1] == url + "/vida"
+    calls.clear()
+
+    def down(url, data=None, headers=None, timeout=None, json=None):
+        raise ConnectionError(f"no se pudo conectar a {url}")
+
+    notifier.requests = types.SimpleNamespace(post=down, delete=delete)
+    records.clear()
+    notifier.stopped("PC-A")  # sin red al apagarse: no se anula el programado, que llegará solo
+    assert calls == [] and records and not any(topic in m for m in records), records  # ni el canal (la llave) al log
+    notifier.requests = types.SimpleNamespace(post=post, delete=delete)
+
+    async def one_beat():  # el motor encendido renueva el latido
+        beat = asyncio.create_task(engine.life_loop())
+        await asyncio.sleep(0.2)
+        beat.cancel()
+
+    asyncio.run(one_beat())
+    assert calls and calls[0][3]["X-Sequence-ID"] == "vida"
+    db.del_state("notify:ntfy")
+    notifier.requests = real_requests
 
 
 class FakeEx:

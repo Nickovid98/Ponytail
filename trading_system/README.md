@@ -68,6 +68,11 @@ quieras:
    fusione cuando la hayas revisado.
    Para cambiar de PC, cierra la ventana de los bots en el viejo (deja la última copia y
    suelta el candado) y abre el lanzador en el nuevo.
+
+**Avisos al móvil.** En la app, pestaña Ajustes, pulsa "Activar avisos al móvil". Instala la app gratuita ntfy en el
+móvil, pulsa + y escribe el canal que te enseña. Te avisa de cada operación, del kill switch, de los relevos, de cuándo
+se encienden y se apagan los bots y, si el PC se apaga o se queda sin internet, a los 25 minutos. Pulsa "Probar" para
+comprobarlo. El nombre del canal es como una contraseña: no lo compartas.
 5. **Claude, sin depender de otro PC.** En la app de Claude, pestaña Code, abre la
    carpeta `trading_system` del PC en el que estés; o desde cualquier navegador, en
    claude.ai/code, con el repositorio y la rama de arriba (una sesión en la nube mejora

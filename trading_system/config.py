@@ -154,6 +154,9 @@ USE_CLAUDE = bool(_s("ANTHROPIC_API_KEY") or _s("ANTHROPIC_AUTH_TOKEN"))
 TELEGRAM_BOT_TOKEN = _s("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = _s("TELEGRAM_CHAT_ID")
 DISCORD_WEBHOOK_URL = _s("DISCORD_WEBHOOK_URL")
+# Avisos al móvil con ntfy: el canal se activa en la app (Ajustes) y vive en la base de datos, no aquí. El servidor solo
+# se cambia para usar uno propio.
+NTFY_SERVER = _s("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
 
 # --- Almacenamiento --------------------------------------------------------
 DB_PATH = Path(_s("DB_PATH", str(ROOT / "trades_history.db")))

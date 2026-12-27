@@ -21,7 +21,7 @@ import streamlit as st
 import config
 import optimizer
 from agents import AGENT_LABELS
-from utils import db, token_budget, trade_logger
+from utils import db, notifier, token_budget, trade_logger
 from utils import public_data as pdx
 from utils import risk_manager as risk
 
@@ -836,6 +836,29 @@ def settings() -> None:
                 (bool(config.ALPHAVANTAGE_API_KEY), "Clave de Alpha Vantage", "titulares para el bot Macro")):
             st.markdown(f"{'✅' if ok else '⬜'} **{what}** · {why}")
         st.caption("Las claves van en el archivo .env de esta carpeta, nunca en la app ni en un chat.")
+        st.subheader("Avisos al móvil")
+        ntfy = db.get_state("notify:ntfy")
+        if not ntfy:
+            st.markdown("Gratis y sin cuenta, con la app **ntfy**: cada operación, el kill switch y los relevos, cuándo "
+                        "se encienden y se apagan los bots, y un aviso si dejan de dar señales (PC apagado o sin "
+                        "internet) a los 25 minutos.")
+            if st.button("Activar avisos al móvil", type="primary"):
+                db.set_state("notify:ntfy", {"topic": notifier.new_topic()})
+                st.rerun()
+        else:
+            st.markdown("1. Instala **ntfy** en el móvil (Google Play o App Store).\n"
+                        f"2. En la app, pulsa **+** y escribe este canal: `{ntfy['topic']}`\n"
+                        "3. Pulsa **Probar**: llega un aviso ahora y otro al minuto, como el de «sin señales». Si al "
+                        "minuto llegan dos, algo falla: díselo a Claude.")
+            a, b = st.columns(2)
+            if a.button("Probar", type="primary", width="stretch"):
+                st.toast("Enviado: mira el móvil." if notifier.test() else "No se pudo enviar: ¿hay internet?")
+            if b.button("Desactivar", width="stretch"):
+                notifier.quiet()
+                db.del_state("notify:ntfy")
+                st.rerun()
+            st.caption("El nombre del canal es la llave: quien lo sepa puede leer los avisos (solo llevan operaciones "
+                       "simuladas y el nombre del PC). No lo compartas; si se escapa, desactiva y vuelve a activar.")
         tok = token_budget.today()
         st.subheader("Consumo de Claude hoy")
         st.progress(min(1.0, tok["llm"] / config.DAILY_TOKEN_BUDGET),
