@@ -7,7 +7,8 @@ Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el m
 - **Dónde está el código.** En la rama `claude/alpha-vantage-mcp-connection-xpwtx6`. La rama por defecto del
   repositorio (`bench/agentic-126`) no contiene `trading_system/`: una sesión nueva tiene que traer la primera
   (`git fetch origin <rama> && git merge --ff-only FETCH_HEAD`, probado en un clon nuevo el 15-11). No se ha
-  pedido un pull request.
+  pedido un pull request. El trabajo en la nube del 27-12 está en `claude/modest-goldberg-bdhgxl`, pendiente de
+  traer a esta rama.
 - **Qué funciona.** El motor (cinco bots, jefe, riesgo, selección natural), la app local, el simulador con cuenta
   fondeada y examen fuera de muestra, y el modo Topstep contra una API falsa. Desde el 16-11, además, la cuenta de
   fondeo simulada en vivo (`Iniciar cuenta de fondeo.bat`): 50.000, cripto y las siete acciones del usuario con
@@ -20,18 +21,43 @@ Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el m
   cada fecha): el 23 y el 24-11 se examinaron 7 ideas publicadas en dos rondas y ninguna pasó, y el bot de
   escenarios suspendió el 19-11. El 27-11 suspendieron también copiar a los políticos y a los grandes inversores
   (tercera ronda), los bots en divisas (pierden ya antes de costes) y un relevo que elige la corrección con pruebas
-  (perdió más en cripto; se quitó).
+  (perdió más en cripto; se quitó). El 27-12 suspendió también "noise area" en el SPY (Zarattini, Aziz y Barbon,
+  2024): en 2024-2026, mirando cada hora, no gana ni antes de costes.
 - **Activado el 23-11 (simulación).** El bot Macro veta entradas 30 minutos antes y después de cada anuncio de la
   Reserva Federal y de cada IPC y dato de empleo de la BLS. Se encendió el motor de la cuenta de fondeo.
 - **Bots encendidos (09 a 26-12).** El motor de la cuenta de fondeo corre sin parar desde el 09-12: arranca solo al
   abrir el lanzador, Windows no se suspende mientras corre y, desde el 26-12, el lanzador se abre solo al iniciar
   sesión en Windows. La cuenta 1 se dio por perdida (estaba parada a 2,76 de su suelo) y la 2, que exige más
   acuerdo, no ha abierto nada desde el 09-12. La revisión del motor y la búsqueda de mejoras se agotaron tres veces
-  por el límite de uso; el 13-12 se relanzaron en la nube y el 27-12 la revisión arregló cuatro fallos (rama
-  `claude/modest-goldberg-bdhgxl`, sin fusionar todavía).
+  por el límite de uso; el 13-12 se relanzaron en la nube y el 27-12 terminaron: cuatro fallos arreglados y una
+  mejora (rama `claude/modest-goldberg-bdhgxl`, sin fusionar todavía; ver "Resumen de la sesión en la nube").
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
+
+## Resumen de la sesión en la nube (27-12)
+
+Rama: `claude/modest-goldberg-bdhgxl`, sin fusionar. Se trae desde el PC nuevo del usuario y después se reinicia la app
+de la cuenta de fondeo para que el motor use el código nuevo. `selfcheck.py` pasa entero en el último commit.
+- **Arreglado** (cuatro fallos del motor, cada uno con su comprobación):
+  - Si al encender el PC aún no había internet, el motor se apagaba y nadie lo volvía a encender. Ahora espera y lo
+    sigue intentando cada minuto hasta que vuelve la red, y la app lo enseña como aviso.
+  - En TopstepX, el cierre de emergencia de todas las posiciones se paraba en el primer fallo. Ahora intenta cerrarlas
+    todas y lo repite hasta que sale bien.
+  - Los bots de cripto decidían con la vela que aún no había terminado. Ahora solo con velas cerradas, como en las
+    simulaciones.
+  - En acciones, los bloques de 4 horas llevaban dentro una vela de 1 hora sin terminar (y en algunas simulaciones,
+    un trozo del futuro). Corregido en vivo y en el simulador.
+- **Mejorado:** el arranque sin internet (el primer punto). De lo demás que se buscó, nada encaja o aporta; cada
+  descarte tiene su porqué en "Búsqueda de mejoras en la nube".
+- **Examinado y descartado:** la estrategia "noise area" en el SPY, publicada en 2024: en 2024-2026 no gana ni antes
+  de costes y con los nuestros pierde la mitad de la cuenta.
+- **Explicado, sin tocar:** por qué la cuenta 2 no opera. En vivo votan seis bots pero dos casi siempre se abstienen,
+  y eso sube el listón respecto a las simulaciones.
+- **Lo que hace falta del usuario:** las preguntas 9 (avisos al móvil y aviso si el PC se apaga) y 10 (cuenta gratuita
+  de datos) de "Esperando respuesta", además de las que ya estaban.
+- **No se pudo comprobar desde la nube:** lo que solo existe en Windows (el acceso directo de Inicio, que no se
+  suspenda), Binance (responde 451 aquí), TopstepX real y nada que necesite claves.
 
 ## Lo que el usuario pidió y decidió
 
@@ -694,7 +720,7 @@ lanzarlas.
   - **Balance de las tres rondas:** 9 ideas publicadas, 39 variantes y ninguna con ventaja demostrada después de
     costes.
 
-## Bots encendidos otra vez, cuenta sin margen y mejoras en la nube (09 a 13-12)
+## Bots encendidos otra vez, cuenta sin margen y mejoras en la nube (09 a 27-12)
 
 Petición del usuario: "prende los bots otra vez, si ves algo en github para mejorar, usalo, y mejora lo que
 consideres". Después: "necesito que pongas todo esto en la nube y vuelvas a intentarlo, además averigua todo lo nuevo
@@ -899,6 +925,34 @@ se adopta. Resultado:
   de arriba omite el VWAP al entrar y, como mira la salida antes que la entrada, cerraría y volvería a abrir en el
   mismo control pagando costes. Cuenta la versión del artículo; la otra se informa también.
 
+**Resultado (27-12): no aprueba; "noise area" queda descartada.** Yahoo dio más datos de lo que decía la
+preinscripción (`range=730d` cuenta sesiones, no días): 728 sesiones con apertura, del 30-01-2024 al 24-12-2026, así
+que el examen va del 21-02-2024 (tras 15 sesiones de cálculo: 14 para σ y 14 rendimientos para la volatilidad) al
+24-12-2026. Los dos primeros meses y medio coinciden con los datos del artículo, así que se da también el resultado
+desde mayo de 2024: no cambia nada. Quedaron fuera una sesión sin apertura (02-02-2026, empieza a las 13:30) y otra con
+una sola vela.
+
+| Variante | Ops | Acierto | Neta media por op | t diario | Trimestres + | Total |
+|---|---|---|---|---|---|---|
+| **Artículo, costes del proyecto, apalancado (criterio)** | 468 | 34,8 % | −0,051 % | −2,68 | 2 de 12 | −49,6 % |
+| Artículo, costes del proyecto, 1x | 468 | 34,8 % | −0,051 % | −2,37 | 2 de 12 | −21,6 % |
+| Artículo, costes del artículo, apalancado | 468 | 40,6 % | −0,002 % | −0,17 | 7 de 12 | −6,8 % |
+| Artículo, costes del artículo, 1x | 468 | 40,6 % | −0,002 % | −0,12 | 6 de 12 | −1,6 % |
+| Literal, costes del proyecto, apalancado | 505 | 34,9 % | −0,048 % | −2,68 | 2 de 12 | −49,8 % |
+| Literal, costes del proyecto, 1x | 505 | 34,9 % | −0,048 % | −2,41 | 2 de 12 | −22,1 % |
+| Literal, costes del artículo, apalancado | 505 | 41,6 % | +0,000 % | +0,02 | 6 de 12 | −2,4 % |
+| Literal, costes del artículo, 1x | 505 | 41,6 % | +0,000 % | +0,00 | 7 de 12 | −0,5 % |
+| Artículo, costes del proyecto, apalancado, desde 05-2024 | 432 | 34,5 % | −0,055 % | −2,74 | 2 de 11 | −49,1 % |
+| Artículo, costes del artículo, apalancado, desde 05-2024 | 432 | 39,6 % | −0,006 % | −0,36 | 7 de 11 | −10,5 % |
+
+El bruto medio por operación es −0,001 % (artículo), +0,002 % (literal) y −0,005 % desde mayo de 2024: con controles
+cada hora no hay ventaja ni antes de costes, y con los nuestros pierde la mitad de la cuenta con el apalancamiento del
+artículo (2,7 de media). Comprar y mantener el SPY en el mismo periodo: +48,8 %. Falla el criterio por la media (t
+−2,68) y por los trimestres (2 de 12); llega a las 100 operaciones. La versión original (controles cada media hora con
+velas de 1 minuto) no se ha examinado y no se propone: necesitaría datos con cuenta y, con un bruto de cero aquí,
+probar otra versión hasta que salga es justo lo que prohíbe el protocolo. El script no se guardó en el repositorio:
+la hipótesis quedó descartada y las reglas de arriba bastan para repetirlo.
+
 ## Pendientes, por orden
 
 Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde la nube fue imposible.
@@ -909,9 +963,9 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1b. **La cuenta de fondeo simulada en vivo.** Dejarla correr. Con pocas semanas no dice nada a favor ni en contra
    (regla 5 de "Investigar estrategias"); lo honesto es compararla con lo ya simulado, que perdió dinero. Mezcla
    cripto y acciones en una cuenta y no tiene un backtest igual.
-1c. **Lo hecho en la nube (27-12)**, en la rama `claude/modest-goldberg-bdhgxl`: la revisión del motor (cuatro
-   fallos arreglados) y la búsqueda de mejoras. Esa rama se trae a esta desde el PC nuevo del usuario y se reinicia
-   la app de la cuenta de fondeo para que el motor use el código nuevo.
+1c. **Lo hecho en la nube (27-12)**, en la rama `claude/modest-goldberg-bdhgxl`: cuatro fallos del motor arreglados,
+   una mejora adoptada y una estrategia examinada y descartada. Hecho cuando esa rama esté traída a esta desde el
+   PC nuevo del usuario y la app de la cuenta de fondeo reiniciada, para que el motor use el código nuevo.
 1d. **Pasar la plataforma al PC desde el que escribe el usuario (26-12).** Pidió: "necesito que desde el pc que te
    estoy escribiendo se inicie tambien la plataforma, se pueda mejorar y hacer de todo mediante claude y demás
    herramientas, ya que la computadora donde esta la sesion no sera usada". Pasos en el `README.md`, "Puesta en
@@ -995,6 +1049,11 @@ En A los largos perdieron 7.738 y los cortos ganaron 2.190 (el mercado bajaba), 
 frente a −8.222 de la segunda. Al verificar la receta de abajo el 15-11 con solo tres acciones (NVDA, TSLA,
 COIN) salió +2.565 en 36 operaciones: es justo la muestra pequeña y elegida a mano de la que no hay que fiarse.
 
+**"Noise area" en el SPY** (Zarattini, Aziz y Barbon, 2024; examinada el 27-12 con velas de 1 h de Yahoo del 21-02-2024
+al 24-12-2026): 468 operaciones, −0,051 % neto por operación (bruto −0,001 %), t −2,68, 2 de 12 trimestres en
+positivo y −49,6 % con el apalancamiento del artículo; con los costes del artículo, −6,8 %. Detalle en
+"Preinscripción: noise area en el SPY".
+
 ## Lo que enseñan esos resultados
 
 - **Antes de costes el resultado está en torno a cero.** Las señales aciertan como una moneda. No es un problema
@@ -1020,6 +1079,10 @@ Comprobado en Linux, en la nube:
   (cerró una venta simulada de BTC abierta con precios reales), banquillo, ajustes, modo manual, "Optimizar
   ahora", la auto-optimización y una simulación de un año lanzada desde el Laboratorio.
 - Los datos reales de Alpaca (cripto, sin clave) y de Yahoo (acciones).
+- 27-12: el motor de verdad sin acceso al mercado (Binance responde 451 desde la nube) sigue vivo reintentando, con
+  el latido al día y el aviso para la app, y se apaga limpio (código 0) con el botón de apagar o al cerrarse la app.
+  Con datos reales de Alpaca, las velas de cripto acaban ya en una cerrada. El cierre total de TopstepX que sigue
+  tras un fallo, solo contra la API falsa.
 - Las dos llamadas a Claude (bot Macro y diagnóstico de cada relevo), revisadas el 15-11 contra el SDK
   instalado (`anthropic` 2.8): salida estructurada con `messages.parse`, esfuerzo bajo, sin parámetros
   retirados, y una negativa o una respuesta cortada acaban en voto neutral o en la regla fija. Solo se han
@@ -1114,6 +1177,10 @@ Universo de 93 acciones: AAPL MSFT NVDA AMZN GOOGL META TSLA AMD AVGO NFLX CRM O
 UBER ABNB SHOP PYPL COIN PLTR SNOW CRWD PANW NET DDOG ZS MDB SNAP PINS RBLX U DKNG HOOD SOFI AFRM UPST RIVN LCID
 NIO F GM BA CAT DE GE JPM BAC C WFC GS MS V MA AXP DIS CMCSA T VZ WMT TGT COST HD LOW NKE SBUX MCD KO PEP PG JNJ
 PFE MRNA LLY UNH ABBV MRK XOM CVX OXY SLB BABA PDD JD TTWO MARA RIOT SMCI ARM DELL.
+
+Examen de "noise area" (27-12): un script aparte que no se guardó; las reglas exactas están en su preinscripción. Datos:
+`https://query1.finance.yahoo.com/v8/finance/chart/SPY?interval=1h&range=730d` con cabecera de navegador (sin ella
+Yahoo responde 429); el 27-12 devolvió 728 sesiones, del 30-01-2024 al 24-12-2026.
 
 ## Historia: qué se pidió y con qué commit se entregó
 
@@ -1212,7 +1279,12 @@ del usuario.
       workflows de `.claude/workflows/`.
     - 26-12, "Sí, ponlo": el lanzador se abre solo al iniciar sesión en Windows y `Iniciar.bat` espera a que la app
       responda antes de abrir el navegador.
-22. **27-12, revisión del motor en la nube.** La misma petición que el 21, relanzada en la nube.
+22. **27-12, revisión del motor y búsqueda de mejoras en la nube.** La misma petición que el 21, relanzada en la
+    nube, en la rama `claude/modest-goldberg-bdhgxl`.
     - Cuatro fallos confirmados y arreglados, cada uno con su comprobación: el motor ya no se apaga si al arrancar no
       hay red, el cierre total de TopstepX no se para en el primer fallo y se repite, y los bots ya no usan velas sin
       terminar (cripto, y bloques de 4 h de las acciones). Detalle en "Revisión del motor en la nube (27-12)".
+    - Adoptado: el motor sigue intentando arrancar mientras no haya red, con el aviso en la app.
+    - Examinada con el protocolo y descartada: "noise area" en el SPY (preinscrita en el commit fc3d954, aclarada en
+      c242c0d antes de descargar los datos).
+    - Preguntas nuevas para el usuario: avisos al móvil y cuentas gratuitas de datos (9 y 10).
