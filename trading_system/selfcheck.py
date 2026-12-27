@@ -771,6 +771,35 @@ async def check_app():
             raise AssertionError("dos motores a la vez")
         except SystemExit as e:
             assert "Ya hay un motor" in str(e) and db.get_state("engine")["pid"] == 1  # el candado ajeno sigue ahí
+        # Sin red al arrancar (el PC acaba de encenderse): el motor espera y reintenta con el latido vivo en vez de
+        # apagarse; mientras espera atiende la orden de apagado, y un error de configuración sale al momento.
+        class NoNet:
+            fails, exc = 1, engine.ccxt.NetworkError("getaddrinfo failed")
+
+            async def start(self):
+                if self.fails:
+                    self.fails -= 1
+                    raise self.exc
+
+        db.del_state("engine")
+        db.del_state("ctl:engine")  # la parada de la prueba de arriba
+        nonet = NoNet()
+        await engine.start_market(nonet, (1,))
+        assert nonet.fails == 0 and time.time() - db.get_state("engine")["ts"] < 5
+        nonet.fails = 99
+        db.set_state("ctl:engine", "stop")
+        try:
+            await engine.start_market(nonet, (1, 1))
+            raise AssertionError("debió apagarse al pedirlo, sin esperar al mercado")
+        except engine.Stop:
+            db.del_state("ctl:engine")
+        for waits, nonet.exc in (((), engine.ccxt.NetworkError("sin red")), ((1,), SystemExit("símbolo desconocido"))):
+            t0 = time.time()
+            try:
+                await engine.start_market(nonet, waits)  # --once (sin esperas) o fallo de configuración: sale ya
+                raise AssertionError("debió fallar")
+            except (engine.ccxt.NetworkError, SystemExit):
+                assert time.time() - t0 < 0.5
         # KEEP_AWAKE: solo si se pide y solo en Windows, donde la petición se anula sola al acabar el hilo.
         keep, config.KEEP_AWAKE = config.KEEP_AWAKE, False
         assert engine.stay_awake() is False
@@ -971,9 +1000,10 @@ async def check_alpaca():
         m.ex.fetch_ohlcv = fetch
         df = await m.ohlcv("BTC/USD", "5m", 300)
         (since, limit), now = calls[0], m.ex.milliseconds()
-        assert limit == 450 and abs(now - since - 450 * 300_000) < 5000 and len(calls) == 5, calls
+        assert limit == 451 and abs(now - since - 451 * 300_000) < 5000 and len(calls) == 5, calls
         assert len(df) == 300 and df.ts.is_monotonic_increasing and df.ts.is_unique
-        assert now - df.ts.iloc[-1].timestamp() * 1000 < 300_000  # llega hasta la vela en curso, no se queda en la 1.ª página
+        # Llega hasta el presente (no se queda en la 1.ª página) pero sin la vela en curso, como el backtest.
+        assert 300_000 <= now - df.ts.iloc[-1].timestamp() * 1000 < 600_000, now - df.ts.iloc[-1].timestamp() * 1000
         await m.close()
     finally:
         config.EXCHANGE_ID, config.SYMBOLS, config.EXCHANGE_API_KEY = old
@@ -1001,7 +1031,7 @@ class FakeTopstep(http.server.BaseHTTPRequestHandler):
                 out = {"success": False, "errorCode": 3, "errorMessage": "credenciales"}
         elif s.pop("expire", False) or self.headers.get("Authorization") != f"Bearer JWT-{s['n']}":
             status, out = 401, {}
-        elif s.get("busy"):
+        elif s.get("busy") or (s.get("busy_orders") and path == "/api/Order/searchOpen"):
             status, out = 429, {}
         elif path == "/api/Account/search":
             out["accounts"] = s["accounts"]
@@ -1029,8 +1059,11 @@ class FakeTopstep(http.server.BaseHTTPRequestHandler):
         elif path == "/api/Position/searchOpen":
             out["positions"] = s["positions"]
         elif path == "/api/Position/closeContract":
-            s["positions"] = [p for p in s["positions"] if p["contractId"] != body["contractId"]]
-            s["closed"].append(body["contractId"])
+            if body["contractId"] in (s.get("reject_close") or ()):
+                out = {"success": False, "errorCode": 8, "errorMessage": "posición no encontrada"}
+            else:
+                s["positions"] = [p for p in s["positions"] if p["contractId"] != body["contractId"]]
+                s["closed"].append(body["contractId"])
         elif path == "/api/Trade/search":
             out["trades"] = s["trades"]
         else:
@@ -1197,6 +1230,19 @@ async def check_topstepx():
     s["positions"].append({"contractId": "CON.F.US.ENQ.Z26", "size": 1, "averagePrice": 1.0, "type": 1})
     await broker.flatten_all()  # cierre total: órdenes y posiciones, también las ajenas al programa
     assert s["positions"] == [] and s["working"] == [] and said("CIERRE TOTAL", "CRITICAL")
+    # Un cierre rechazado (la posición acababa de cerrarse sola, o la plataforma lo rechaza) o un fallo de red al
+    # cancelar no dejan abiertas las demás: se intentan todas y el fallo se avisa para que el jefe lo repita.
+    for case in ("reject_close", "busy_orders"):
+        s["positions"] = [{"contractId": c, "size": 1, "averagePrice": 1.0, "type": 1} for c in ("CON.A", "CON.B")]
+        s[case] = {"CON.A"} if case == "reject_close" else True
+        try:
+            await broker.flatten_all()
+            raise AssertionError(f"{case}: un cierre total incompleto debe avisarse")
+        except TopstepError as e:
+            left = [p["contractId"] for p in s["positions"]]
+            assert left == (["CON.A"] if case == "reject_close" else []) and "incompleto" in str(e), (case, left, e)
+        s[case] = None
+    s["positions"] = []
     s["reject"] = True
     try:
         await broker.open("MNQ", "LONG", 6.0, 19990.0, 20020.0, 20000.0)
@@ -1213,10 +1259,13 @@ async def check_topstepx():
         point_value = lambda self, symbol: 2.0
 
     class Sim(TopstepPaperBroker):
-        flats, fail = 0, False
+        flats, fail, flat_fails = 0, False, 0
 
         async def flatten_all(self):
             self.flats += 1
+            if self.flat_fails:
+                self.flat_fails -= 1
+                raise TopstepError("cierre total incompleto: CON.X (rechazado)")
 
         async def open(self, *a):
             if self.fail:
@@ -1263,12 +1312,18 @@ async def check_topstepx():
     config.PROP_DAILY_LOSS_LIMIT_USD = 26.0
     assert await cycle() == "posición ya abierta" and sim.flats == 0
     fm.p = 98.9  # 8,1 USD de pérdida flotante: 20,1 en el día, sin tocar todavía el stop (98,5)
-    assert (await cycle()).startswith("bloqueado: kill switch") and not trade_logger.open_trades()
+    sim.flat_fails = 1  # y el cierre total de la cuenta falla la primera vez
+    try:
+        await cycle()
+        raise AssertionError("el fallo del cierre total debe verse")
+    except TopstepError:
+        assert not trade_logger.open_trades()  # lo de este programa se cerró igualmente
     c = trade_logger.closed_trades(mode="prop")[-1]
     assert c["exit_reason"] == "LIMITE" and sim.flats == 1 and gens() == born, c
     assert said("KILL SWITCH ACTIVADO", "CRITICAL") and any(n.startswith("🛑 KILL SWITCH") for n in notes)
     fm.p = 100.0
-    assert (await cycle()).startswith("bloqueado: kill switch") and sim.flats == 1  # sigue parado y no repite el cierre
+    assert (await cycle()).startswith("bloqueado: kill switch") and sim.flats == 2  # el cierre total se repite
+    assert (await cycle()).startswith("bloqueado: kill switch") and sim.flats == 2  # hecho: sigue parado y no lo repite
     boss = BossAgent(fm, sim, {n: 600 for n in AGENT_LABELS}, evo, notes.append)  # reiniciar no lo levanta
     assert (await cycle()).startswith("bloqueado: kill switch")
     risk.trading_day = lambda now=None: "2099-01-01"  # siguiente día operativo: vuelve a operar
@@ -1531,9 +1586,10 @@ async def _check_funded():
             return 429, {}
         closes = [100.0 + i for i in range(11)]
         closes[3] = None  # una vela sin negocio
+        half = 1800 if symbol == "MEDIA" else 0  # las velas de 1 h de una acción de verdad empiezan a y media
         return 200, {"chart": {"result": [{"meta": {"regularMarketPrice": 109.5},
                                            # 10 velas cerradas de 1 h y la que está en curso (empezó hace un minuto)
-                                           "timestamp": [base + 3600 * i for i in range(10)] + [int(time.time()) - 60],
+                                           "timestamp": [base - half + 3600 * i for i in range(10)] + [int(time.time()) - 60],
                                            "indicators": {"quote": [{
                                                "open": closes, "close": closes, "volume": [1000] * 11,
                                                "high": [c and c + 1 for c in closes], "low": [c and c - 1 for c in closes]}]}}]}}
@@ -1549,6 +1605,10 @@ async def _check_funded():
         h4 = await m.ohlcv("NVDA", "4h", 300)  # sale de las de 1 h, ya en caché: ni una petición más
         now = pd.Timestamp.now(tz="UTC")
         assert len(calls) == n and 0 < len(h4) < 9 and h4.low.min() == 99 and (h4.ts + pd.Timedelta(hours=4) <= now).all()
+        # Bloques de 4 h cortados a y media, como las velas de 1 h de la bolsa: en horas en punto, el que se da por
+        # cerrado a las 16:00 llevaba dentro la vela de las 15:30 sin terminar (y en el backtest, su futuro).
+        h4 = await m.ohlcv("MEDIA", "4h", 300)
+        assert len(h4) and (h4.ts.dt.minute == 30).all(), h4
         assert await m.price("NVDA") == 109.5 and calls[-1] == ("NVDA", "1d", "1d")
         for bad in ("ZZZZ", "LENTO", "RARO", "SINPRECIO"):
             for ask in (m.ohlcv(bad, "5m", 10), m.price(bad)):
@@ -2031,9 +2091,14 @@ async def _check_fx():
     backtest.urllib.request.urlopen = lambda *a, **kw: (_ for _ in ()).throw(AssertionError("no debía ir a la red"))
     try:
         got = backtest.yahoo("EUR/USD", folder)  # sale de los archivos guardados con el nombre de Yahoo
+        for interval in ("1h", "1d", "5m"):
+            (folder / f"yahoo_MEDIA_{interval}_{stamp}.json").write_text(json.dumps(zero))
+        stock = backtest.yahoo("MEDIA", folder)
     finally:
         backtest.urllib.request.urlopen = real_open
     assert len(got["1h"]) == 2 and len(got["1d"]) == 2
+    # 4 h de una acción, a y media como en vivo (sus velas de 1 h empiezan a y media); las divisas, en punto.
+    assert stock["4h"].ts.dt.minute.tolist() == [30] and got["4h"].ts.dt.minute.tolist() == [0], (stock["4h"], got["4h"])
 
     # 6b) Backtest de divisas sin reglas de fondeo: no entra fuera del horario, no pasa ningún fin de semana abierto
     #     y un stop que salta con un hueco (los miércoles a las 12:00) se ejecuta donde abre la vela, como en vivo.

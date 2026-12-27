@@ -31,6 +31,9 @@ from utils.exchange import CcxtBroker, Market, PaperBroker
 log = logging.getLogger("main")
 # Fallos del exchange o de la red, no del agente: no son motivo de muerte.
 TRANSIENT = (ccxt.NetworkError, asyncio.TimeoutError, TimeoutError, ConnectionError)
+# Segundos entre intentos de arrancar sin red (unos 5 minutos en total): al encender el PC el motor puede arrancar
+# antes que el wifi, y sin esto se apagaba en el primer error y la app no lo volvía a encender.
+START_WAITS = (5, 10, 20, 30, 60, 60, 60, 60)
 
 
 class Stop(Exception):
@@ -115,6 +118,22 @@ def stay_awake() -> bool:
     return bool(ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001))  # CONTINUOUS | SYSTEM_REQUIRED
 
 
+async def start_market(market, waits=START_WAITS) -> None:
+    """Conecta con el mercado. Un fallo de red se reintenta durante unos minutos con el latido vivo (la app lo ve
+    encendido y no deja arrancar otro) y atendiendo la orden de apagado; un error de configuración sale al momento."""
+    for wait in waits:
+        try:
+            return await market.start()
+        except TRANSIENT as e:
+            log.warning("Sin conexión con el mercado al arrancar (%s): nuevo intento en %d s", type(e).__name__, wait)
+        for _ in range(wait):
+            db.set_state("engine", {"pid": os.getpid(), "ts": time.time()})
+            if db.get_state("ctl:engine") == "stop":
+                raise Stop
+            await asyncio.sleep(1)
+    await market.start()  # último intento: si también falla, el error llega a la app como antes
+
+
 async def main(once: bool = False) -> None:
     engine = db.get_state("engine")
     if engine and time.time() - engine["ts"] < 20:
@@ -139,7 +158,7 @@ async def _main(once: bool) -> None:
         market = Market()
         make_broker = PaperBroker if config.PAPER_TRADING else CcxtBroker
     try:
-        await market.start()
+        await start_market(market, () if once else START_WAITS)  # --once comprueba la instalación: sin esperas
         # Carga de SQLite la versión más alta de cada agente, con sus reglas.
         evo = EvolutionManager(notify=notifier.send, base_prompts={"macro": macro_agent.SYSTEM})
         broker = make_broker(market)

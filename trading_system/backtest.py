@@ -73,8 +73,8 @@ async def download(ex, symbol: str, days: int, cache_dir) -> dict[str, pd.DataFr
     return out
 
 
-def resample(df: pd.DataFrame, rule: str) -> pd.DataFrame:
-    return df.set_index("ts").resample(rule, label="left", closed="left").agg(
+def resample(df: pd.DataFrame, rule: str, offset: str | None = None) -> pd.DataFrame:
+    return df.set_index("ts").resample(rule, label="left", closed="left", offset=offset).agg(
         {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna().reset_index()
 
 
@@ -105,7 +105,9 @@ def yahoo(symbol: str, cache_dir) -> dict[str, pd.DataFrame]:
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     h1 = get("1h", "730d")
-    out = {"1h": h1, "4h": resample(h1, "4h"), "1d": get("1d", "5y")}
+    # Acciones: sus velas de 1 h empiezan a y media (13:30, 14:30...) y las de 4 h se cortan igual; en horas en punto,
+    # la de las 15:30 caía en el bloque que se da por cerrado a las 16:00 y con un reloj de 5 min se veía su futuro.
+    out = {"1h": h1, "4h": resample(h1, "4h", "30min" if risk.is_stock(symbol) else None), "1d": get("1d", "5y")}
     if config.SMC_TIMEFRAME != "1h":
         m5 = get("5m", "60d")
         out |= {"5m": m5, "15m": resample(m5, "15min")}

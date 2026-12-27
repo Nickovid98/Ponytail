@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Actualizado el 26-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
@@ -27,7 +27,8 @@ Actualizado el 26-12-2026. Quien cierre una tarea actualiza este archivo en el m
   abrir el lanzador, Windows no se suspende mientras corre y, desde el 26-12, el lanzador se abre solo al iniciar
   sesión en Windows. La cuenta 1 se dio por perdida (estaba parada a 2,76 de su suelo) y la 2, que exige más
   acuerdo, no ha abierto nada desde el 09-12. La revisión del motor y la búsqueda de mejoras se agotaron tres veces
-  por el límite de uso; el 13-12 se relanzaron en la nube.
+  por el límite de uso; el 13-12 se relanzaron en la nube y el 27-12 la revisión arregló cuatro fallos (rama
+  `claude/modest-goldberg-bdhgxl`, sin fusionar todavía).
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
@@ -749,6 +750,68 @@ El 13-12 los dos quedaron en el repositorio (`.claude/workflows/revisar-motor.js
 de llamadas por agente para que quepan en el plan, y se relanzaron en una sesión en la nube, que deja su resultado en
 su propia rama.
 
+**Revisión del motor en la nube (27-12).** Esta sesión no tenía la herramienta de workflows, así que la revisión se
+hizo a mano siguiendo `revisar-motor.js`: cuatro frentes (datos y sesiones, cuentas y riesgo, motor y app,
+TopstepX) y, por cada hallazgo, un escéptico que intenta reproducirlo en una copia aparte antes de darlo por bueno.
+Cada arreglo tiene su comprobación en `selfcheck.py`, y cada comprobación se vio fallar al romper la regla a
+propósito (y se deshizo la rotura). Fallos confirmados y arreglados:
+1. **El motor se apagaba si al arrancar no había red, y nadie lo volvía a encender.** Al iniciar Windows el acceso
+   directo abre el lanzador quizá antes que el wifi; el motor fallaba al cargar el mercado, salía con error y la app
+   no lo relanza ("El motor no pudo arrancar"): bots apagados sin que nadie se entere. Reproducido en la nube
+   (`main.py --child` salía con código 1). Ahora (`main.py` `start_market`) reintenta durante unos 5 minutos
+   (esperas de 5, 10, 20, 30 y 4 × 60 s) con el latido vivo, de modo que la app lo ve encendido y no lanza otro, y
+   atendiendo el botón de apagar; un error de configuración (un símbolo que no existe) sigue saliendo al momento, y
+   `--once` no espera. `selfcheck.py app`; detecta las cuatro roturas probadas (sin reintentos, sin latido, sin
+   atender el apagado, reintentar también un error de configuración). Techo: si la red tarda más de 5 minutos, el
+   motor se apaga como antes.
+2. **TopstepX: el cierre total se paraba en el primer fallo.** Con el kill switch, `flatten_all` cancela las
+   órdenes y cierra todas las posiciones, también las abiertas a mano. Si una cancelación o un cierre fallaba (por
+   ejemplo "posición no encontrada" porque esa posición acababa de cerrarse sola, o un 429), las demás se quedaban
+   abiertas y en el ciclo siguiente nadie lo repetía, porque lo del programa ya estaba cerrado. Reproducido contra la
+   API falsa: con dos posiciones y el primer cierre rechazado, quedaban las dos abiertas. Ahora intenta todas, avisa
+   si algo falló, y el jefe repite el cierre total en cada ciclo hasta que salga bien (`utils/topstepx.py`
+   `flatten_all`, `agents/boss_agent.py` `tick`, clave `flatten:retry`). `selfcheck.py topstepx`; detecta las cuatro
+   roturas probadas. Solo comprobado contra la API falsa, no contra TopstepX real.
+3. **Los bots de cripto votaban con la vela sin terminar.** Con CCXT y Alpaca el exchange manda también la vela en
+   curso, y los bots (y el ATR del stop) la usaban como si estuviera cerrada; las acciones y el backtest ya la
+   quitaban. Con datos reales de Alpaca, la última vela de 5 min había empezado hacía 86 s y la de 1 h hacía 46 min.
+   Ahora `Market.ohlcv` pide una vela de más y descarta la que no ha cerrado (`utils/exchange.py`): en vivo los bots
+   ven lo mismo que en el backtest. Los stops se siguen vigilando con el precio de ahora. `selfcheck.py alpaca`;
+   detecta la rotura.
+4. **Acciones: los bloques de 4 h llevaban dentro una vela de 1 h sin terminar** (encontrado al repasar el 3). Las
+   velas de 1 h de la bolsa empiezan a y media (14:30, 15:30... en UTC) y los bloques de 4 h se cortaban en horas en
+   punto, así que el que se daba por cerrado a las 16:00 incluía la vela de las 15:30, que acaba a las 16:30. Con
+   datos reales de NVDA, 19 de 66 velas de 1 h acababan después de que su bloque se diera por cerrado; cortando a y
+   media, ninguna. En vivo, el bot de tendencia usaba hasta 30 minutos una vela a medias; en el backtest con reloj de
+   5 minutos (las pruebas de acciones de 60 días) veía hasta 30 minutos de futuro; con reloj de 1 hora (las de dos
+   años) no veía el futuro, pero los bloques cambian, así que un backtest de acciones da ahora cifras algo
+   distintas. Ahora los bloques de 4 h de las acciones se cortan a y media en vivo y en el backtest
+   (`utils/exchange.py` `_stock_bars`, `backtest.py` `yahoo`); las divisas siguen en horas en punto.
+   `selfcheck.py funded` (en vivo) y `fx` (backtest); detectan las dos roturas.
+
+**Real, pero es el diseño: por qué la cuenta 2 no opera.** En vivo votan seis bots y los seis cuentan en el
+denominador, pero Macro sin clave de Anthropic dice siempre NEUTRAL con confianza 0, y Escenarios es NEUTRAL salvo
+en sus 5 mejores apuestas; el backtest solo tiene cuatro bots. Así, el umbral de 0,30 en vivo equivale a unos 0,45
+en el backtest: tres votos LONG de 43, 60 y 55 dan 0,263 en vivo (no entra) y 0,395 en el backtest. Sumado a que
+cada relevo sube el umbral y a las reglas que restan 15-30 puntos, la cadena de cuentas casi no puede operar. No se
+ha tocado: el backtest dice que esta estrategia pierde después de costes, así que hacer que opere más en vivo no
+tiene apoyo; si se quiere, se decide con el protocolo y el criterio escrito antes.
+
+**Mirado y refutado (no es un fallo).** El signo de los ticks del stop y el objetivo de TopstepX: con
+`PROP_BRACKET_SIGNED=true` (el valor por defecto) el stop de un largo va en negativo, como dice la documentación de
+ProjectX; la API falsa reproduce ese signo y `selfcheck.py` comprueba que un signo equivocado acaba en cierre total.
+El horario de Nueva York y de las divisas, los cambios de hora, los huecos en la apertura y la clave de caché al
+abrir: correctos. `KEEP_AWAKE`: Windows devuelve un número negativo cuando lo acepta y se lee bien. El bucle del
+optimizador no captura errores, pero solo lee y escribe SQLite: no se encontró cómo puede fallar.
+
+**Sin verificar (queda tal cual).** El arranque solo del motor desde la app (`ENGINE_AUTOSTART`) no tiene
+comprobación automática: `selfcheck.py` no abre la app; se probó en el PC del usuario el 09 y el 26-12. La app no
+vuelve a encender un motor que se cayó (por diseño, si se apaga desde la app no vuelve solo). La regla de "cuenta sin
+margen" no tiene en cuenta el tope de apalancamiento (se equivoca hacia el lado prudente). En TopstepX, una orden que
+se llene después de las 5 comprobaciones podría dejar una posición doble; no reproducido. Lo que solo existe en
+Windows (`KEEP_AWAKE`, los `.bat`, el acceso directo de Inicio), Binance (451 desde la nube) y TopstepX real no se
+pueden probar aquí.
+
 ## Pendientes, por orden
 
 Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde la nube fue imposible.
@@ -759,9 +822,9 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1b. **La cuenta de fondeo simulada en vivo.** Dejarla correr. Con pocas semanas no dice nada a favor ni en contra
    (regla 5 de "Investigar estrategias"); lo honesto es compararla con lo ya simulado, que perdió dinero. Mezcla
    cripto y acciones en una cuenta y no tiene un backtest igual.
-1c. **Lo que corre en la nube desde el 13-12** (revisión del motor y búsqueda de mejoras). Cuando termine, su rama
-   se trae a esta con permiso del usuario y se reinicia la app de la cuenta de fondeo para que el motor use el
-   código nuevo.
+1c. **Lo hecho en la nube (27-12)**, en la rama `claude/modest-goldberg-bdhgxl`: la revisión del motor (cuatro
+   fallos arreglados) y la búsqueda de mejoras. Esa rama se trae a esta desde el PC nuevo del usuario y se reinicia
+   la app de la cuenta de fondeo para que el motor use el código nuevo.
 1d. **Pasar la plataforma al PC desde el que escribe el usuario (26-12).** Pidió: "necesito que desde el pc que te
    estoy escribiendo se inicie tambien la plataforma, se pueda mejorar y hacer de todo mediante claude y demás
    herramientas, ya que la computadora donde esta la sesion no sera usada". Pasos en el `README.md`, "Puesta en
@@ -1062,3 +1125,7 @@ del usuario.
       workflows de `.claude/workflows/`.
     - 26-12, "Sí, ponlo": el lanzador se abre solo al iniciar sesión en Windows y `Iniciar.bat` espera a que la app
       responda antes de abrir el navegador.
+22. **27-12, revisión del motor en la nube.** La misma petición que el 21, relanzada en la nube.
+    - Cuatro fallos confirmados y arreglados, cada uno con su comprobación: el motor ya no se apaga si al arrancar no
+      hay red, el cierre total de TopstepX no se para en el primer fallo y se repite, y los bots ya no usan velas sin
+      terminar (cripto, y bloques de 4 h de las acciones). Detalle en "Revisión del motor en la nube (27-12)".

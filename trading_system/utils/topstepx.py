@@ -287,8 +287,24 @@ class TopstepBroker:
 
     async def flatten_all(self) -> None:
         """Cierre total: cancela todas las órdenes y cierra todas las posiciones de la cuenta,
-        también las que no abrió este programa."""
+        también las que no abrió este programa. Un rechazo o un fallo de red en una no impide intentar las
+        demás (antes, el primero dejaba las siguientes abiertas); si algo falla, avisa con TopstepError y el
+        jefe lo repite en el ciclo siguiente."""
         log.critical("CIERRE TOTAL de la cuenta %s", self.market.account_id)
-        await self._cancel(await self._working())
-        for p in (await self.api.post("/api/Position/searchOpen", self._acct()))["positions"]:
-            await self.api.post("/api/Position/closeContract", self._acct(contractId=p["contractId"]))
+        failed = []
+        try:
+            await self._cancel(await self._working())
+        except (TopstepError, ConnectionError) as e:
+            failed.append(f"órdenes ({e})")
+        try:
+            positions = (await self.api.post("/api/Position/searchOpen", self._acct()))["positions"]
+        except (TopstepError, ConnectionError) as e:
+            positions = []
+            failed.append(f"posiciones ({e})")
+        for p in positions:
+            try:
+                await self.api.post("/api/Position/closeContract", self._acct(contractId=p["contractId"]))
+            except (TopstepError, ConnectionError) as e:
+                failed.append(f"{p['contractId']} ({e})")
+        if failed:
+            raise TopstepError("cierre total incompleto: " + "; ".join(failed))
