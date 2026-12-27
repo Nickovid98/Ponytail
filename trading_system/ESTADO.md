@@ -102,6 +102,14 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
 8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
    (ver "Vuelven solos al iniciar Windows").
+9. ¿Quiere avisos en el móvil? Hoy el motor solo avisa si hay datos de Telegram o Discord en su `.env`. Dos opciones
+   nuevas, encontradas el 27-12: ntfy (gratis y sin cuenta: se instala la app y se elige un nombre de canal; habría que
+   añadirlo, son unas líneas) y healthchecks.io (gratis con cuenta, 20 comprobaciones): avisa por correo o al móvil
+   si el motor deja de dar señales de vida, también si el PC se apaga o se queda sin internet, que es lo único que el
+   propio PC no puede avisar.
+10. ¿Crea una cuenta gratuita de datos para exámenes más largos? Massive (antes Polygon) da dos años de velas de 1
+   minuto a 5 peticiones por minuto; Alpaca, con una cuenta paper, da velas de acciones desde 2016 (sirve también
+   para la pregunta 3). La clave se guarda en su `.env` o como secreto del entorno de la nube, nunca en el chat.
 
 ## Examen del bot de escenarios (19-11, escrito antes de ver ningún resultado)
 
@@ -762,8 +770,8 @@ propósito (y se deshizo la rotura). Fallos confirmados y arreglados:
    (esperas de 5, 10, 20, 30 y 4 × 60 s) con el latido vivo, de modo que la app lo ve encendido y no lanza otro, y
    atendiendo el botón de apagar; un error de configuración (un símbolo que no existe) sigue saliendo al momento, y
    `--once` no espera. `selfcheck.py app`; detecta las cuatro roturas probadas (sin reintentos, sin latido, sin
-   atender el apagado, reintentar también un error de configuración). Techo: si la red tarda más de 5 minutos, el
-   motor se apaga como antes.
+   atender el apagado, reintentar también un error de configuración). En la búsqueda de mejoras se quitó el techo de
+   5 minutos: ahora sigue cada minuto hasta que vuelva la red (ver abajo).
 2. **TopstepX: el cierre total se paraba en el primer fallo.** Con el kill switch, `flatten_all` cancela las
    órdenes y cierra todas las posiciones, también las abiertas a mano. Si una cancelación o un cierre fallaba (por
    ejemplo "posición no encontrada" porque esa posición acababa de cerrarse sola, o un 429), las demás se quedaban
@@ -811,6 +819,80 @@ margen" no tiene en cuenta el tope de apalancamiento (se equivoca hacia el lado 
 se llene después de las 5 comprobaciones podría dejar una posición doble; no reproducido. Lo que solo existe en
 Windows (`KEEP_AWAKE`, los `.bat`, el acceso directo de Inicio), Binance (451 desde la nube) y TopstepX real no se
 pueden probar aquí.
+
+**Búsqueda de mejoras en la nube (27-12).** También a mano, siguiendo `buscar-mejoras.js`: cinco áreas (operación,
+plataformas, datos, método y estrategias), los tres primeros candidatos de cada una verificados en sus fuentes
+(existe, licencia, mantenimiento y si encaja con las reglas) y un juez que lo ordena todo. Lo que no se verificó no
+se adopta. Resultado:
+- **Adoptado: el motor no se rinde si no hay red al arrancar.** Sustituye al techo de 5 minutos del arreglo 1 de la
+  revisión: tras esperar 5, 10, 20, 30 y 60 s sigue intentándolo cada minuto hasta que vuelva la red, con el latido
+  vivo y atendiendo el botón de apagar, y la app lo enseña como aviso ("sin conexión con el mercado"). Era más simple
+  que vigilar el motor desde la app para relanzarlo (todos los bucles del motor ya capturan sus errores; el único
+  camino que lo apagaba era el arranque). `main.py` `start_market`; `selfcheck.py app` detecta las dos roturas
+  probadas (rendirse tras los primeros intentos, no avisar).
+- **Necesita al usuario** (preguntas 9 y 10 de "Esperando respuesta"): avisos al móvil, un aviso si el PC o el motor
+  se caen, y cuentas gratuitas de datos para exámenes más largos.
+- **Para examinar con el protocolo: "noise area" en el SPY** (Zarattini, Aziz y Barbon, 2024; cuarto premio Quantpedia
+  2025). Preinscrita abajo. Los datos alcanzan: dos años de velas de 1 h de Yahoo, todos posteriores a los del
+  artículo (mayo de 2007 a abril de 2024).
+- **Descartado, con su porqué:**
+  - Momento intradía (Gao, Han, Li y Zhou, 2018): la ganancia publicada en el SPY, 6,67 % al año (unos 2,6 puntos
+    básicos por operación), no cubre nuestros costes de acciones (5 puntos por ida y vuelta), y la recreación de
+    QuantConnect sacó menos en su periodo.
+  - Reversión de fin de día (Baltussen, Da y Soebhag, 2024): 3,5 a 4,4 puntos básicos al día antes de costes
+    (1993-2019, comprar las más bajistas y vender las más alcistas), frente a 10 puntos de costes con las dos patas.
+  - Fixings de divisas (Krohn, Mueller y Whelan, Journal of Finance 2024): unos 2,5 puntos por giro; los propios
+    autores dicen que con los costes completos pierde y que solo gana pagando la mitad del diferencial. Con nuestros
+    costes (1,7 puntos por ida y vuelta) quedarían unos 0,8 puntos, y en dos años de velas de 1 h la prueba no podría
+    distinguirlo del azar (t esperado de 0,7).
+  - Estacionalidad horaria y financiación en cripto: el coste de ida y vuelta (0,19 % en binanceusdm, 0,5 % en Alpaca)
+    es muy superior a los efectos horarios publicados; cobrar la financiación exige dos patas (contado y perpetuo), que
+    el motor no hace. Sin verificar.
+  - Análisis de "mirar al futuro" y recursivo de freqtrade: aquí ya está cubierto por diseño (el backtest solo sirve
+    velas cerradas y con la misma ventana que en vivo); el único hueco, los bloques de 4 h de las acciones, se arregló
+    en la revisión con su comprobación.
+  - Protecciones de freqtrade (StoplossGuard, CooldownPeriod, MaxDrawdown, LowProfitPairs): solo reducen el volumen
+    de una estrategia sin ventaja demostrada; el relevo ya bloquea el peor activo y lado, y está el kill switch
+    diario. Se retoman si algún día aparece una estrategia con ventaja.
+  - TradingAgents (Apache-2.0, v0.3.1 de julio de 2026), ai-hedge-fund y FinRobot: deciden con un LLM (prohibido
+    aquí), piden claves y tokens y no tienen exámenes fuera de muestra.
+  - NautilusTrader, vectorbt, Jesse, Lean y Hummingbot: sustituirían el backtest propio, que ya simula huecos y
+    deslizamiento, sin ganar nada.
+  - Sharpe deflactado, PBO/CSCV y Monte Carlo del orden de las operaciones: solo sirven cuando algo aprueba
+    (`prop_plan.py` ya simula el plan); si "noise area" aprobara, se aplica el Sharpe deflactado antes de darla por
+    buena.
+  - data.binance.vision: responde desde la nube (200), pero `CLAUDE.md` manda usar Alpaca o Yahoo aquí por la
+    restricción de ubicación de Binance; Alpaca ya da años de cripto. Dukascopy, Tiingo, IEX y Alpha Vantage (25
+    peticiones al día gratis): no hacen falta con Massive o Alpaca.
+  - Programador de tareas o servicio de Windows: el usuario eligió el acceso directo de Inicio y no se añade otro
+    arranque; con el reintento sin límite tampoco hace falta. Novedades de Streamlit: `st.fragment(run_every=3)` ya
+    se usa.
+
+**Preinscripción: "noise area" en el SPY (27-12, escrita antes de descargar ningún dato del SPY).**
+- **Hipótesis.** La estrategia de Zarattini, Aziz y Barbon gana dinero en el SPY después de costes en datos
+  posteriores a su publicación.
+- **Datos.** Velas de 1 h del SPY de Yahoo (`range=730d`, solo horario regular): unos dos años, de diciembre de 2024
+  a diciembre de 2026. Los 14 primeros días solo sirven para calcular. Todo es examen: no se ajusta ningún parámetro.
+- **Variante obligada por los datos.** El artículo mira cada media hora con velas de 1 minuto; aquí se mira al cierre
+  de cada vela de 1 h: 10:30, 11:30, 12:30, 13:30, 14:30 y 15:30 (hora de Nueva York), y se cierra al final de la
+  sesión (16:00, o 13:00 en las sesiones cortas).
+- **Reglas (las del artículo, sin tocar).** Para cada hora de control t, σt es la media de los 14 días anteriores de
+  |cierre a esa hora / apertura del día − 1|. Banda superior = máx(apertura de hoy, cierre de ayer) × (1 + σt);
+  inferior = mín(apertura, cierre de ayer) × (1 − σt). En cada control: si hay un largo y el precio queda por debajo de
+  máx(banda superior, VWAP del día), se cierra; si hay un corto y queda por encima de mín(banda inferior, VWAP), se
+  cierra; después, sin posición, se compra si el precio pasa la banda superior y se vende en corto si baja de la
+  inferior. VWAP con el precio típico (máximo + mínimo + cierre) / 3 de las velas de 1 h desde la apertura. Se opera al
+  cierre de la vela de control.
+- **Tamaño (el del artículo).** Apalancamiento del día = mín(4, 2 % / volatilidad diaria del SPY de los 14 días
+  anteriores).
+- **Costes del criterio.** Los de acciones del proyecto: 0,005 % de comisión y 0,02 % de deslizamiento por lado (5
+  puntos básicos por ida y vuelta) sobre lo operado con el apalancamiento.
+- **Criterio de aprobado (los tres):** al menos 100 operaciones; rentabilidad diaria neta media positiva con t ≥ 1,65
+  (todos los días, con 0 los que no opera); y más de la mitad de los trimestres en positivo. Si falla uno, queda
+  descartada y no se reajusta (ni otras horas de control, ni otro periodo de cálculo, ni otro stop).
+- **Se informa además, sin que cuente para aprobar:** el resultado sin apalancamiento (1x), con los costes del
+  artículo (0,0035 USD de comisión y 0,001 USD de deslizamiento por acción), comprar y mantener el SPY en el mismo
+  periodo, el número de operaciones, el acierto y la media neta por operación.
 
 ## Pendientes, por orden
 

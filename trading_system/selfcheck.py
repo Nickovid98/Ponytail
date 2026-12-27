@@ -786,6 +786,19 @@ async def check_app():
         nonet = NoNet()
         await engine.start_market(nonet, (1,))
         assert nonet.fails == 0 and time.time() - db.get_state("engine")["ts"] < 5
+        assert "sin conexión con el mercado" in db.get_state("boss:error")["error"]  # la app lo enseña como aviso
+        real_sleep, nonet.fails = engine.asyncio.sleep, 12  # sin red mucho rato: sigue intentándolo, no se rinde
+
+        async def nosleep(_):
+            pass
+
+        engine.asyncio.sleep = nosleep
+        try:
+            await engine.start_market(nonet)
+        finally:
+            engine.asyncio.sleep = real_sleep
+        assert nonet.fails == 0
+        db.del_state("boss:error")
         nonet.fails = 99
         db.set_state("ctl:engine", "stop")
         try:
