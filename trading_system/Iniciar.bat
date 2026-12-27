@@ -30,7 +30,9 @@ echo.
 echo Abriendo la app en el navegador: http://localhost:%APP_PORT%
 echo Deja esta ventana abierta. Al cerrarla se apagan la app y el motor.
 echo.
-start "" /b cmd /c "ping -n 6 127.0.0.1 >nul & start http://localhost:%APP_PORT%"
+rem El navegador se abre cuando la app ya responde (como mucho unos 3 minutos; luego se abre igual): al iniciar
+rem Windows tarda mas en arrancar, y con ENGINE_AUTOSTART el motor se enciende al abrirse la app en una pestana.
+start "" /b cmd /c "curl -s -o nul --retry 60 --retry-delay 1 --retry-connrefused http://localhost:%APP_PORT%/_stcore/health & start http://localhost:%APP_PORT%"
 venv\Scripts\python -m streamlit run dashboard.py --server.headless true --server.port %APP_PORT%
 pause
 exit /b 0

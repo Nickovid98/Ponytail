@@ -47,6 +47,25 @@ python main.py                   #    (o el motor suelto, sin app, en una termin
 Por defecto `PAPER_TRADING=True`: precios reales, órdenes simuladas y **ninguna
 clave necesaria**. Empieza ahí.
 
+**En otro PC.** El código está en GitHub (repositorio `Nickovid98/Ponytail`, rama
+`claude/alpha-vantage-mcp-connection-xpwtx6`, carpeta `trading_system/`). Lo que no
+está es lo propio de cada equipo:
+
+1. Instala la app de escritorio de Claude (claude.ai/download), Git y Python 3.11 o
+   superior (marca «Add python.exe to PATH»).
+2. Clona la rama: `git clone -b claude/alpha-vantage-mcp-connection-xpwtx6
+   https://github.com/Nickovid98/Ponytail.git`
+3. Con los bots del PC viejo apagados (si los dos corren a la vez, cada uno lleva su
+   propia cuenta), copia a `trading_system/` la memoria de los bots, que no va a
+   GitHub a propósito: `trades_fondeo.db` (la cuenta de fondeo, sus relevos y lo que
+   aprendieron los bots), `trades.db` si existe, y `.env` si le pusiste claves. Sirve
+   OneDrive o un USB.
+4. Doble clic en `Iniciar cuenta de fondeo.bat` (la primera vez tarda unos minutos).
+5. Para que arranque al iniciar sesión, pon un acceso directo al lanzador en la
+   carpeta Inicio (Win+R y escribe `shell:startup`).
+6. En la app de Claude, pestaña Code, abre la carpeta `trading_system`: desde ahí
+   Claude la mejora y la maneja.
+
 ## Configuración (`.env`)
 
 | Variable | Para qué | Obligatoria |
@@ -257,8 +276,10 @@ mandan sobre `.env` solo en esa ventana (son las de las simulaciones de cuenta
 fondeada de `ESTADO.md`). El motor se enciende solo al abrirse la app
 (`ENGINE_AUTOSTART`), y mientras corre Windows no se suspende por inactividad
 (`KEEP_AWAKE`; la pantalla sí se apaga). Eso no evita que se apague si cierras la
-ventana negra, apagas o reinicias el PC: entonces hay que volver a abrir el
-lanzador.
+ventana negra, apagas o reinicias el PC. Para que vuelva solo cada vez que inicias
+sesión en Windows, pon un acceso directo al lanzador en la carpeta Inicio (Win+R y
+escribe `shell:startup`); para quitarlo, bórralo de esa carpeta o desactívalo en el
+Administrador de tareas, pestaña Inicio.
 
 | Regla | Valor |
 |---|---|

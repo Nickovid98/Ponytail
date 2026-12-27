@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Actualizado el 13-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 26-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
@@ -23,10 +23,11 @@ Actualizado el 13-12-2026. Quien cierre una tarea actualiza este archivo en el m
   (perdió más en cripto; se quitó).
 - **Activado el 23-11 (simulación).** El bot Macro veta entradas 30 minutos antes y después de cada anuncio de la
   Reserva Federal y de cada IPC y dato de empleo de la BLS. Se encendió el motor de la cuenta de fondeo.
-- **Bots encendidos (09 a 13-12).** El motor de la cuenta de fondeo corre sin parar desde el 09-12: arranca solo al
-  abrir el lanzador y Windows no se suspende mientras corre. La cuenta 1 se dio por perdida (estaba parada a 2,76 de
-  su suelo) y la 2, que exige más acuerdo, no ha abierto nada en cuatro días. La revisión del motor y la búsqueda de
-  mejoras se agotaron tres veces por el límite de uso; el 13-12 se relanzaron en la nube.
+- **Bots encendidos (09 a 26-12).** El motor de la cuenta de fondeo corre sin parar desde el 09-12: arranca solo al
+  abrir el lanzador, Windows no se suspende mientras corre y, desde el 26-12, el lanzador se abre solo al iniciar
+  sesión en Windows. La cuenta 1 se dio por perdida (estaba parada a 2,76 de su suelo) y la 2, que exige más
+  acuerdo, no ha abierto nada desde el 09-12. La revisión del motor y la búsqueda de mejoras se agotaron tres veces
+  por el límite de uso; el 13-12 se relanzaron en la nube.
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
@@ -98,8 +99,8 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    `.claude/skills/README.md`.
 7. ¿Mantener EUR/USD, GBP/USD y JPY/USD en la cuenta de fondeo simulada? Las pidió el 26-11 y en la prueba del 27-11
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
-8. ¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows? Hoy, si el PC se reinicia (por ejemplo con
-   Windows Update), los bots se quedan apagados hasta que alguien lo vuelva a abrir.
+8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
+   (ver "Vuelven solos al iniciar Windows").
 
 ## Examen del bot de escenarios (19-11, escrito antes de ver ningún resultado)
 
@@ -706,6 +707,15 @@ motor la primera vez que se abre; si se apaga desde la app no vuelve a arrancar 
 el motor corre, Windows no se suspende por inactividad; no cambia la configuración de energía y se anula al cerrar
 el motor). Ninguna de las dos evita que se apague al cerrar la ventana negra, apagar o reiniciar el PC.
 
+**Vuelven solos al iniciar Windows (26-12).** El usuario contestó "Sí, ponlo": en su carpeta Inicio hay un acceso
+directo, "Cuenta de fondeo (bots)", que abre el lanzador con la ventana minimizada cada vez que inicia sesión (no
+antes: sin sesión no hay navegador y el motor no se enciende). `Iniciar.bat` ya no abre el navegador a los 5 segundos
+a ciegas: espera a que la app responda (como mucho unos 3 minutos), porque al iniciar Windows tarda más y, si la
+pestaña se abre antes, el motor no se enciende. Probado en su PC como si Windows acabara de arrancar: con el motor
+apagado en orden y la app cerrada, se abrió el acceso directo sin tocar nada más y el motor arrancó solo a los 20
+segundos. Para quitarlo: borrar el acceso directo (Win+R, `shell:startup`) o desactivarlo en el Administrador de
+tareas, pestaña Inicio.
+
 **Comprobado en el PC del usuario.** El 09-12 se cerró la app y se abrió otra vez el lanzador sin pulsar nada: el
 motor arrancó solo (20:38:15), avisó de que Windows no se suspendería y a las 20:38:21 dio por perdida la cuenta 1
 (34 operaciones, -866,21) y nació la cuenta 2 con la lección "señales sin acierto claro: exige más acuerdo, umbral a
@@ -752,6 +762,12 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1c. **Lo que corre en la nube desde el 13-12** (revisión del motor y búsqueda de mejoras). Cuando termine, su rama
    se trae a esta con permiso del usuario y se reinicia la app de la cuenta de fondeo para que el motor use el
    código nuevo.
+1d. **Pasar la plataforma al PC desde el que escribe el usuario (26-12).** Pidió: "necesito que desde el pc que te
+   estoy escribiendo se inicie tambien la plataforma, se pueda mejorar y hacer de todo mediante claude y demás
+   herramientas, ya que la computadora donde esta la sesion no sera usada". Pasos en el `README.md`, "Puesta en
+   marcha", "En otro PC"; la memoria de los bots es `trades_fondeo.db` (no va a GitHub). Hecho cuando en el PC nuevo el
+   motor arranque solo desde el acceso directo de Inicio, la cuenta siga donde estaba y una sesión de Claude trabaje
+   en esa carpeta. Entonces se apagan los bots del PC viejo y se borra su acceso directo de Inicio.
 2. **Aclarar el objetivo** (respuesta 2) antes de tocar nada de estrategia.
 3. **Prueba de "acciones en juego"**, solo si el usuario la elige y aporta claves de una cuenta paper de Alpaca.
    Falta un cargador de velas de acciones de Alpaca (5 minutos, dos años o más, universo amplio) y elegir cada
@@ -1044,3 +1060,5 @@ del usuario.
     - Una cuenta sin margen se da por perdida en vez de quedarse parada (`selfcheck.py funded`).
     - La revisión del motor y la búsqueda de mejoras, agotadas por el límite de uso, se relanzaron en la nube con los
       workflows de `.claude/workflows/`.
+    - 26-12, "Sí, ponlo": el lanzador se abre solo al iniciar sesión en Windows y `Iniciar.bat` espera a que la app
+      responda antes de abrir el navegador.
