@@ -5,7 +5,8 @@ Mesa de trading multi-agente con app local: seis bots analizan, un jefe determin
 acciones de EE. UU. y las divisas contra el dólar (EUR/USD, JPY/USD...) solo en simulación, con precios de Yahoo
 (un símbolo sin "/" es una acción). La cuenta de
 fondeo simulada (cripto y acciones, 50.000) se abre con `Iniciar cuenta de fondeo.bat`, que fija sus reglas y su
-propia base de datos. El usuario no es programador y escribe en español: respóndele en español llano.
+propia base de datos; esa memoria viaja entre PCs por OneDrive (`utils/sync.py`) y `Instalar en este PC.bat` monta la
+mesa en un PC nuevo. El usuario no es programador y escribe en español: respóndele en español llano.
 
 **Lee `ESTADO.md` antes de proponer o repetir nada.** Dice qué funciona, qué se probó ya (con sus cifras) y qué
 falta, por orden. Actualízalo en el mismo commit que cierre cada tarea. `README.md` es el manual del usuario:
@@ -45,7 +46,7 @@ consulta solo la sección que toque (`grep -n '^#' README.md`).
 
 `selfcheck OK` es obligatorio antes de cada commit; la pasada parcial sirve para iterar y no lo sustituye.
 Comprobaciones: `cache risk agents boss_decision lifecycle evolution tokens_and_alerts ccxt_broker macro optimizer
-app orb backtest alpaca topstepx funded fx scenarios public prop`. Solo `backtest` es lenta (50 s).
+app orb backtest alpaca topstepx funded fx scenarios public prop sync`. Solo `backtest` es lenta (50 s).
 
 ## Mapa (salta con `grep -n "def nombre"`, no leas archivos enteros)
 
@@ -65,6 +66,7 @@ app orb backtest alpaca topstepx funded fx scenarios public prop`. Solo `backtes
 | `utils/topstepx.py` | cliente REST de ProjectX, datos y brokers de futuros | `TopstepClient`, `TopstepBroker.open`, `flatten_all` |
 | `utils/trade_logger.py` | operaciones, genealogía y bitácora (`events`) en SQLite | `log_close`, `log_event`, `events` |
 | `utils/db.py` | SQLite y el estado compartido `kv` | `get_state`, `set_state`, `del_state` |
+| `utils/sync.py` | memoria entre PCs: copia de la base de datos en `SYNC_DIR` (OneDrive) y candado de un PC a la vez | `save`, `restore`, `beat`, `holder` |
 | `utils/token_budget.py` | tope diario de tokens y auditoría de cada llamada a Claude | `llm_allowed`, `record_llm` |
 | `backtest.py` | simulación vela a vela, cuenta fondeada por generaciones, examen fuera de muestra | `run`, `successor`, `fold`, `walk_forward`, `yahoo`, `export` |
 | `scenario_exam.py` | examen fuera de muestra del bot de escenarios (cripto 2 años por CCXT, acciones 60 días por Yahoo) | `crypto_bets`, `stock_bets`, `chosen`, `report` |
@@ -77,7 +79,7 @@ app orb backtest alpaca topstepx funded fx scenarios public prop`. Solo `backtes
 Motor y app solo se hablan por la tabla `kv`. Órdenes de la app: `ctl:kill`, `ctl:mode`, `ctl:params`,
 `ctl:bench`, `ctl:auto_opt`, `ctl:engine` ("stop"). Estado del motor: `engine` (latido `{pid, ts}`), `account`,
 `fund` y `fund:history` (cuenta de fondeo simulada),
-`scenarios:ranking`, `weights`, `boss:error`, `boss:{símbolo}`, `signal:{bot}:{símbolo}`, `status:{bot}:{símbolo}`, `approve:{símbolo}`.
+`scenarios:ranking`, `weights`, `boss:error`, `boss:{símbolo}`, `signal:{bot}:{símbolo}`, `status:{bot}:{símbolo}`, `approve:{símbolo}`, `sync:saved` y `sync:conflict` (memoria entre PCs).
 
 ## Cómo comprobar cada tipo de cambio
 

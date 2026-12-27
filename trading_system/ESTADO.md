@@ -28,6 +28,10 @@ Actualizado el 26-12-2026. Quien cierre una tarea actualiza este archivo en el m
   sesión en Windows. La cuenta 1 se dio por perdida (estaba parada a 2,76 de su suelo) y la 2, que exige más
   acuerdo, no ha abierto nada desde el 09-12. La revisión del motor y la búsqueda de mejoras se agotaron tres veces
   por el límite de uso; el 13-12 se relanzaron en la nube.
+- **En cualquier PC (26-12).** El PC donde corrían los bots se va a apagar. `Instalar en este PC.bat` (con copia en
+  `OneDrive\Ponytail`) monta la mesa en otro PC, la memoria de la cuenta viaja por OneDrive con candado de un PC a la
+  vez, y el lanzador trae de GitHub las mejoras al arrancar. El repositorio `Ponytail` es público: el código y este
+  archivo los puede leer cualquiera (pregunta 9).
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
@@ -101,6 +105,11 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
 8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
    (ver "Vuelven solos al iniciar Windows").
+9. ¿Pasar los bots a un repositorio privado? `Nickovid98/Ponytail` es público: la rama de trabajo (el código y este
+   archivo, con sus objetivos y límites) se puede leer desde fuera; las claves no, porque `.env` no va a git. Haría
+   falta que él cree un repositorio privado en github.com y dé acceso a la app de Claude; después se sube la historia
+   de `trading_system/` con `git subtree split`, y se cambian la dirección del instalador y estas notas. Una sesión
+   nueva en claude.ai/code empezaría ya en los bots, sin tener que traer la rama.
 
 ## Examen del bot de escenarios (19-11, escrito antes de ver ningún resultado)
 
@@ -749,6 +758,49 @@ El 13-12 los dos quedaron en el repositorio (`.claude/workflows/revisar-motor.js
 de llamadas por agente para que quepan en el plan, y se relanzaron en una sesión en la nube, que deja su resultado en
 su propia rama.
 
+## En cualquier PC: memoria por OneDrive, mejoras al arrancar e instalador (26-12)
+
+**Qué pidió.** "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
+vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control".
+Hasta ahora todo dependía del PC viejo: los bots, su memoria y la sesión de Claude a la que escribía por Remote
+Control.
+
+**Qué se hizo.**
+- `utils/sync.py`. La base de datos viva se queda en el disco de cada PC (SQLite no aguanta que OneDrive la suba a
+  medio escribir). El motor deja en `SYNC_DIR` una copia coherente cada 10 minutos y al apagarse (copia de SQLite con
+  `backup`, en un solo archivo y sin el latido del motor), más una diaria de los últimos 7 días en `copias/`.
+  `Iniciar.bat` la trae antes de abrir la app si va más adelantada (la marca `sync:saved` viaja dentro de cada copia)
+  y guarda la memoria que sustituye en `<nombre>.antes-de-traer.db`.
+- Un PC a la vez: latido en `<nombre>.en_marcha.json` cada 2 minutos. Si otro PC tiene los bots encendidos (latido de
+  menos de 10 minutos), el lanzador lo dice y pregunta "Arrancar aqui de todas formas". También pregunta si no hay
+  memoria ni en el PC ni en la carpeta, en vez de empezar una cuenta nueva sin avisar.
+- Una copia nunca pisa otra más nueva que no conoce (la guardó otro PC): no sube nada, marca `sync:conflict` y la app
+  lo avisa en la barra lateral, donde también dice hace cuánto se guardó la última.
+- El lanzador de la cuenta de fondeo pone `SYNC_DIR=%OneDrive%\Ponytail` (sin OneDrive lo avisa y la memoria se queda
+  en el PC). `Iniciar.bat` hace `git pull --ff-only` al arrancar (sin red, sin Git o con cambios sin subir sigue con lo
+  que hay), vuelve a empezar por si la actualización lo cambió a él mismo e instala las librerías cuando cambia
+  `requirements.txt`.
+- `Instalar en este PC.bat` (copia en `OneDrive\Ponytail`): Git y Python con winget si faltan, clona la rama en
+  `%USERPROFILE%\Ponytail`, pone el acceso directo de Inicio y abre el lanzador.
+
+**Comprobado en el PC viejo.**
+- `selfcheck.py sync`: un PC guarda con el motor escribiendo y lo último aún en el `-wal`, otro la trae, el candado,
+  el latido viejo, el conflicto, una copia dañada, las copias diarias y los códigos de salida del lanzador. Falla al
+  romper a propósito el candado, la protección contra pisar una copia más nueva y la pregunta sin memoria.
+- El lanzador con copias de prueba que no abren la app: con la configuración de verdad no toca la memoria mientras el
+  motor está encendido; con otro PC encendido pregunta y respeta la S y la N; trae una copia (las 34 operaciones) y a
+  la segunda dice que está al día.
+- El instalador en una carpeta temporal clona solo la rama de los bots; winget está y encuentra `Git.Git` y
+  `Python.Python.3.12`.
+
+**Sin probar.** La instalación de Git y Python con winget en un PC que no los tenga, y el PC nuevo de verdad (OneDrive
+bajando la copia, el acceso directo, el motor). Una sesión en la nube (claude.ai/code) mejora el código y lo sube,
+pero no enciende los bots.
+
+**Techo (ponytail).** El candado llega con el retraso de OneDrive: dos PCs que arrancan en el mismo minuto se cuelan, y
+entonces el que guarde después no sube nada y la app lo avisa. Las mejoras se cargan al abrir el lanzador, no mientras
+corre. La pregunta del lanzador espera a que alguien conteste, también al iniciar Windows.
+
 ## Pendientes, por orden
 
 Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde la nube fue imposible.
@@ -762,12 +814,12 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1c. **Lo que corre en la nube desde el 13-12** (revisión del motor y búsqueda de mejoras). Cuando termine, su rama
    se trae a esta con permiso del usuario y se reinicia la app de la cuenta de fondeo para que el motor use el
    código nuevo.
-1d. **Pasar la plataforma al PC desde el que escribe el usuario (26-12).** Pidió: "necesito que desde el pc que te
-   estoy escribiendo se inicie tambien la plataforma, se pueda mejorar y hacer de todo mediante claude y demás
-   herramientas, ya que la computadora donde esta la sesion no sera usada". Pasos en el `README.md`, "Puesta en
-   marcha", "En otro PC"; la memoria de los bots es `trades_fondeo.db` (no va a GitHub). Hecho cuando en el PC nuevo el
-   motor arranque solo desde el acceso directo de Inicio, la cuenta siga donde estaba y una sesión de Claude trabaje
-   en esa carpeta. Entonces se apagan los bots del PC viejo y se borra su acceso directo de Inicio.
+1d. **En cualquier PC (26-12).** Pidió: "necesito que desde el pc que te estoy escribiendo se inicie tambien la
+   plataforma, se pueda mejorar y hacer de todo mediante claude y demás herramientas, ya que la computadora donde esta
+   la sesion no sera usada", y después "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
+   vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control". Hecho en el código (ver "En
+   cualquier PC"). Falta en el PC nuevo: abrir `OneDrive\Ponytail\Instalar en este PC.bat` y comprobar que el motor
+   arranca solo, que la cuenta sigue en la n.º 2 con su historia y que una sesión de Claude trabaja en esa carpeta.
 2. **Aclarar el objetivo** (respuesta 2) antes de tocar nada de estrategia.
 3. **Prueba de "acciones en juego"**, solo si el usuario la elige y aporta claves de una cuenta paper de Alpaca.
    Falta un cargador de velas de acciones de Alpaca (5 minutos, dos años o más, universo amplio) y elegir cada
@@ -1062,3 +1114,7 @@ del usuario.
       workflows de `.claude/workflows/`.
     - 26-12, "Sí, ponlo": el lanzador se abre solo al iniciar sesión en Windows y `Iniciar.bat` espera a que la app
       responda antes de abrir el navegador.
+22. **26-12, en cualquier PC.** "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
+    vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control".
+    - La memoria de la cuenta viaja por OneDrive con candado de un PC a la vez (`utils/sync.py`, `selfcheck.py sync`).
+    - El lanzador trae de GitHub las mejoras al arrancar, y `Instalar en este PC.bat` monta la mesa en un PC nuevo.

@@ -31,7 +31,7 @@ os.environ.update(
     TOTAL_LOSS_LIMIT_USD="500", DECISION_THRESHOLD="0.25", MIN_AGENTS="3", COOLDOWN_S="900",
     FEE_PCT="0.075", START_MODE="AUTO", NEWS_RSS_URLS="", ALPHAVANTAGE_API_KEY="prueba",
     ANTHROPIC_API_KEY="", ANTHROPIC_AUTH_TOKEN="", MACRO_EVENTS_FILE=os.path.join(TMP, "eventos.csv"),
-    PUBLIC_DATA_DIR=os.path.join(TMP, "public"))
+    PUBLIC_DATA_DIR=os.path.join(TMP, "public"), SYNC_DIR="")
 os.makedirs(os.path.join(TMP, "public"))
 with open(os.path.join(TMP, "public", "fomc.json"), "w") as _f:  # copia reciente del calendario: nada sale a la red
     _f.write('["2030-01-30"]')
@@ -2617,11 +2617,112 @@ def check_prop():
     assert ok and abs(net - (0.9 * 750 - 30 - (49 + 149 + 14.5))) < 1e-9, net
 
 
+def check_sync():
+    """utils/sync.py: la memoria de los bots pasa de un PC a otro por una carpeta sincronizada (OneDrive) sin perderse
+    ni pisarse, y el lanzador no la arranca en dos PCs a la vez, ni empieza de cero, sin preguntar."""
+    import sqlite3
+    from utils import sync
+    root = pathlib.Path(TMP) / "sync"
+    cloud, a, b = root / "OneDrive", root / "pc_a" / "bots.db", root / "pc_b" / "bots.db"
+    for path in (a, b):
+        path.parent.mkdir(parents=True)
+
+    def ops(path):  # operaciones que lleva una memoria
+        con = sqlite3.connect(path)
+        try:
+            return con.execute("SELECT count(*) FROM ops").fetchone()[0]
+        finally:
+            con.close()
+
+    def kv(path, key):
+        con = sqlite3.connect(path)
+        try:
+            row = con.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+            return json.loads(row[0]) if row else None
+        finally:
+            con.close()
+
+    def pc(name, fn, *args, **kw):  # cada PC tiene su nombre
+        sync.PC = name
+        return fn(*args, **kw)
+
+    real_pc = sync.PC
+    try:
+        assert config.SYNC_DIR == "" and sync.save(a, "") is None and sync.restore(a, "")[0] == 0  # sin carpeta, nada
+        # Sin copia ni memoria en el PC no se empieza una cuenta nueva sin preguntar; forzado, sí.
+        assert pc("A", sync.restore, a, cloud)[0] == 3 and not a.exists()
+        assert pc("A", sync.restore, a, cloud, force=True)[0] == 0
+        # A trabaja con su base de datos en WAL (lo último aún en el -wal) y guarda con el motor encendido:
+        # la copia es un solo archivo, completo y sin el latido del motor.
+        live = sqlite3.connect(a, isolation_level=None)
+        live.execute("PRAGMA journal_mode=WAL")
+        live.execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)")
+        live.execute("CREATE TABLE ops(n INTEGER)")
+        live.executemany("INSERT INTO ops VALUES(?)", [(i,) for i in range(5)])
+        live.execute("INSERT INTO kv VALUES('engine', ?)", (json.dumps({"pid": 1, "ts": time.time()}),))
+        snap = pc("A", sync.save, a, cloud)
+        assert snap == cloud / "bots.db" and ops(snap) == 5 and kv(snap, "engine") is None
+        assert not (cloud / "bots.db-wal").exists() and not list(cloud.glob("*.guardando"))
+        con = sqlite3.connect(snap)
+        assert con.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+        con.close()
+        assert len(list((cloud / "copias").glob("bots.*.db"))) == 1
+        assert "encendido en este PC" in pc("A", sync.restore, a, cloud)[1]  # con su motor encendido no se toca
+        live.execute("DELETE FROM kv WHERE key='engine'")
+        live.close()
+        # Con los bots encendidos en A, B no arranca sin preguntar (2); forzado, trae la memoria de A.
+        pc("A", sync.beat, "encendido", a, cloud)
+        code, msg = pc("B", sync.restore, b, cloud)
+        assert code == 2 and "«A»" in msg and not b.exists(), msg
+        assert pc("A", sync.restore, a, cloud)[0] == 0  # su propio latido no le para
+        assert pc("B", sync.restore, b, cloud, force=True)[0] == 0 and ops(b) == 5
+        assert pc("B", sync.restore, b, cloud, force=True) == (0, "La memoria de este PC está al día.")
+        # Apagados en A, o con un latido viejo (A se apagó sin avisar), B arranca sin preguntar.
+        pc("A", sync.beat, "apagado", a, cloud)
+        assert pc("B", sync.holder, b, cloud) is None
+        pc("A", sync.beat, "encendido", a, cloud)
+        lock = cloud / "bots.en_marcha.json"
+        lock.write_text(json.dumps({**json.loads(lock.read_text()), "ts": time.time() - sync.STALE_S - 1}))
+        assert pc("B", sync.holder, b, cloud) is None and pc("B", sync.restore, b, cloud)[0] == 0
+        # B opera y guarda. A, que no conoce esa copia, no la pisa (sync:conflict, la app lo avisa); al arrancar otra
+        # vez la trae y guarda la suya en bots.antes-de-traer.db.
+        con = sqlite3.connect(b, isolation_level=None)
+        con.executemany("INSERT INTO ops VALUES(?)", [(i,) for i in range(3)])
+        con.close()
+        assert pc("B", sync.save, b, cloud) == snap and ops(snap) == 8
+        assert pc("A", sync.save, a, cloud) is None and ops(snap) == 8 and kv(a, "sync:conflict")["pc"] == "B"
+        assert pc("A", sync.restore, a, cloud)[0] == 0 and ops(a) == 8 and kv(a, "sync:conflict") is None
+        assert ops(a.with_name("bots.antes-de-traer.db")) == 5
+        assert pc("A", sync.save, a, cloud) == snap and kv(a, "sync:conflict") is None  # ya al día, guarda
+        # Una copia dañada no sustituye a la memoria del PC, y sin memoria en el PC se pregunta; al guardar se
+        # cambia por una sana.
+        snap.write_bytes(b"esto no es una base de datos " * 200)
+        code, msg = pc("A", sync.restore, a, cloud)
+        assert code == 0 and "no se puede leer" in msg and ops(a) == 8, msg
+        assert pc("C", sync.restore, root / "pc_c" / "bots.db", cloud)[0] == 3
+        assert pc("A", sync.save, a, cloud) == snap and ops(snap) == 8
+        # De las copias diarias quedan las 7 últimas.
+        for day in range(10):
+            (cloud / "copias" / f"bots.2020-01-{day + 10}.db").write_bytes(b"x")
+        pc("A", sync.save, a, cloud)
+        assert len(list((cloud / "copias").glob("bots.*.db"))) == sync.DAILY_KEEP
+    finally:
+        sync.PC = real_pc
+    # El lanzador: el código de salida decide si pregunta (2 o 3) antes de arrancar.
+    env = os.environ | {"SYNC_DIR": str(root / "vacia"), "DB_PATH": str(root / "pc_d" / "bots.db"),
+                        "PYTHONIOENCODING": "utf-8"}
+    run = lambda *extra: subprocess.run([sys.executable, "-m", "utils.sync", "traer", *extra], cwd=config.ROOT,
+                                        env=env, capture_output=True, encoding="utf-8")
+    first = run()
+    assert first.returncode == 3 and "cuenta nueva" in first.stdout, first
+    assert run("--forzar").returncode == 0
+
+
 if __name__ == "__main__":
     checks = [check_cache, check_risk, check_agents, check_boss_decision, check_lifecycle, check_evolution,
               check_tokens_and_alerts, check_ccxt_broker, check_macro, check_optimizer, check_app, check_orb,
               check_backtest, check_alpaca, check_topstepx, check_funded, check_fx, check_scenarios, check_public,
-              check_prop]
+              check_prop, check_sync]
     names = [c.__name__[6:] for c in checks]
     wanted = set(sys.argv[1:])  # sin argumentos, todas; `selfcheck.py optimizer app` ejecuta solo esas dos
     if wanted - set(names):
@@ -2652,5 +2753,6 @@ if __name__ == "__main__":
               "(muerte, mutación, persistencia), tokens, alertas, broker CCXT, macro, recompensas y optimizador, "
               "controles de la app, ORB, backtest con validación fuera de muestra, datos de Alpaca, TopstepX "
               "(API falsa local, kill switch, sesión y frecuencia), acciones y divisas con Yahoo, cuenta de fondeo simulada, "
-              "bot de escenarios "
-              "y datos públicos (SEC, Reserva Federal, BLS) con su laboratorio y las reglas de las cuentas de fondeo reales")
+              "bot de escenarios, "
+              "datos públicos (SEC, Reserva Federal, BLS) con su laboratorio, las reglas de las cuentas de fondeo reales "
+              "y la memoria compartida entre PCs")

@@ -45,4 +45,9 @@ set "APP_PORT=8502"
 set "ENGINE_AUTOSTART=True"
 set "KEEP_AWAKE=True"
 set "APP_TITLE=Mesa de bots - cuenta de fondeo"
-call "%~dp0Iniciar.bat"
+rem La memoria de los bots viaja entre tus PCs por OneDrive (utils/sync.py): una copia cada 10 minutos y al apagarse,
+rem y el lanzador la trae al arrancar en otro PC. Sin OneDrive, la memoria se queda en este PC.
+if defined OneDrive set "SYNC_DIR=%OneDrive%\Ponytail"
+if not defined OneDrive echo Aviso: OneDrive no esta configurado en este PC, asi que la memoria de los bots no se compartira con tus otros PCs.
+rem En la misma linea que la llamada: si la actualizacion cambia este archivo, Windows no sigue leyendo uno distinto.
+call "%~dp0Iniciar.bat" & exit /b

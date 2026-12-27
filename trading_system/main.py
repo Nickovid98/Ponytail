@@ -25,7 +25,7 @@ from agents.macro_agent import MacroAgent
 from agents.sentiment_agent import SentimentAgent
 from agents.smc_agent import SMCAgent
 from agents.wyckoff_agent import WyckoffAgent
-from utils import db, notifier, token_budget, trade_logger
+from utils import db, notifier, sync, token_budget, trade_logger
 from utils.exchange import CcxtBroker, Market, PaperBroker
 
 log = logging.getLogger("main")
@@ -95,6 +95,21 @@ async def alive_loop() -> None:
         await asyncio.sleep(3)
 
 
+async def sync_loop() -> None:
+    """Memoria compartida entre PCs (SYNC_DIR): latido del candado cada 2 minutos y copia cada 10."""
+    last = time.time()
+    while True:
+        await asyncio.sleep(sync.BEAT_EVERY_S)
+        try:
+            await asyncio.to_thread(sync.beat)
+            if time.time() - last >= sync.SAVE_EVERY_S:
+                last = time.time()
+                if await asyncio.to_thread(sync.save) is None and db.get_state("sync:conflict"):
+                    log.warning("Otro PC guardó en %s una memoria más nueva: esta no se sube.", config.SYNC_DIR)
+        except Exception:
+            log.warning("No se pudo guardar la memoria en %s; se reintenta", config.SYNC_DIR, exc_info=True)
+
+
 async def optimizer_loop() -> None:
     if db.get_state("optimizer:last_run") is None:
         db.set_state("optimizer:last_run", time.time())  # la primera semana empieza hoy
@@ -124,10 +139,24 @@ async def main(once: bool = False) -> None:
     db.del_state("ctl:engine")  # una orden de parada vieja no apaga un motor nuevo
     if not once and stay_awake():
         log.info("Windows no se suspenderá por inactividad mientras el motor esté encendido (KEEP_AWAKE).")
+    shared = config.SYNC_DIR and not once
+    if shared:
+        try:
+            sync.beat()
+            log.info("Memoria compartida en %s: copia cada %d min y al apagarse.", config.SYNC_DIR,
+                     sync.SAVE_EVERY_S // 60)
+        except OSError:
+            log.warning("No se puede escribir en %s: la memoria no se comparte", config.SYNC_DIR, exc_info=True)
     try:
         await _main(once)
     finally:
         db.del_state("engine")
+        if shared:  # la última copia, y el aviso de que este PC ya no tiene los bots
+            try:
+                sync.save()
+                sync.beat("apagado")
+            except Exception:
+                log.warning("No se pudo dejar la última copia en %s", config.SYNC_DIR, exc_info=True)
 
 
 async def _main(once: bool) -> None:
@@ -171,7 +200,7 @@ async def _main(once: bool) -> None:
                     print(f"  {v['version']:<22} {v['direction']:<8} {v['confidence']:>3}  {v['rationale']}")
             return
         await asyncio.gather(*(agent_loop(a, market, evo) for a in agents), boss_loop(boss), optimizer_loop(),
-                             alive_loop())
+                             alive_loop(), *([sync_loop()] if config.SYNC_DIR else []))
     finally:
         await market.close()
 

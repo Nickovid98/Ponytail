@@ -47,24 +47,30 @@ python main.py                   #    (o el motor suelto, sin app, en una termin
 Por defecto `PAPER_TRADING=True`: precios reales, órdenes simuladas y **ninguna
 clave necesaria**. Empieza ahí.
 
-**En otro PC.** El código está en GitHub (repositorio `Nickovid98/Ponytail`, rama
-`claude/alpha-vantage-mcp-connection-xpwtx6`, carpeta `trading_system/`). Lo que no
-está es lo propio de cada equipo:
+**En cualquier PC.** El código está en GitHub (repositorio `Nickovid98/Ponytail`, rama
+`claude/alpha-vantage-mcp-connection-xpwtx6`, carpeta `trading_system/`) y la memoria
+de la cuenta de fondeo viaja por OneDrive, así que la mesa funciona en el PC que
+quieras:
 
-1. Instala la app de escritorio de Claude (claude.ai/download), Git y Python 3.11 o
-   superior (marca «Add python.exe to PATH»).
-2. Clona la rama: `git clone -b claude/alpha-vantage-mcp-connection-xpwtx6
-   https://github.com/Nickovid98/Ponytail.git`
-3. Con los bots del PC viejo apagados (si los dos corren a la vez, cada uno lleva su
-   propia cuenta), copia a `trading_system/` la memoria de los bots, que no va a
-   GitHub a propósito: `trades_fondeo.db` (la cuenta de fondeo, sus relevos y lo que
-   aprendieron los bots), `trades.db` si existe, y `.env` si le pusiste claves. Sirve
-   OneDrive o un USB.
-4. Doble clic en `Iniciar cuenta de fondeo.bat` (la primera vez tarda unos minutos).
-5. Para que arranque al iniciar sesión, pon un acceso directo al lanzador en la
-   carpeta Inicio (Win+R y escribe `shell:startup`).
-6. En la app de Claude, pestaña Code, abre la carpeta `trading_system`: desde ahí
-   Claude la mejora y la maneja.
+1. **Instalar, una vez por PC.** Abre la carpeta `OneDrive\Ponytail` y haz doble clic en
+   `Instalar en este PC.bat` (también está en `trading_system/`). Instala Git y Python
+   si faltan (entonces pide abrirlo otra vez), descarga el código en
+   `C:\Users\<tú>\Ponytail`, lo pone a arrancar al iniciar sesión y abre la app.
+2. **La memoria** (la cuenta, sus relevos y lo que aprendieron los bots) está en
+   `trades_fondeo.db` de cada PC, fuera de GitHub a propósito. El motor deja una copia
+   en `OneDrive\Ponytail` cada 10 minutos y al apagarse, más una por día de la última
+   semana en `copias/`, y el lanzador trae la más reciente al arrancar.
+3. **Un PC a la vez.** Si los bots están encendidos en otro PC, el lanzador lo dice y
+   pregunta antes de arrancar: si no, cada PC llevaría su propia cuenta. Un PC que se
+   apagó sin avisar deja de contar a los 10 minutos.
+4. **Mejoras.** Cada vez que arranca, el lanzador trae de GitHub lo que se haya subido
+   desde otro PC o desde la nube.
+5. **Claude, sin depender de otro PC.** En la app de Claude, pestaña Code, abre la
+   carpeta `trading_system` del PC en el que estés; o desde cualquier navegador, en
+   claude.ai/code, con el repositorio y la rama de arriba (una sesión en la nube mejora
+   el código y lo sube, pero no enciende los bots).
+
+Tu `.env` no viaja: si le pusiste claves, cópialo tú a mano.
 
 ## Configuración (`.env`)
 

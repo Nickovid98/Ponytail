@@ -157,6 +157,9 @@ DISCORD_WEBHOOK_URL = _s("DISCORD_WEBHOOK_URL")
 
 # --- Almacenamiento --------------------------------------------------------
 DB_PATH = Path(_s("DB_PATH", str(ROOT / "trades_history.db")))
+# Carpeta sincronizada (OneDrive) donde el motor deja copia de su memoria para seguir en otro PC (utils/sync.py).
+# Vacía, la memoria se queda en este PC. La pone el lanzador de la cuenta de fondeo.
+SYNC_DIR = _s("SYNC_DIR")
 CACHE_DIR = Path(_s("CACHE_DIR", str(ROOT / "data" / "cache")))
 PUBLIC_DATA_DIR = Path(_s("PUBLIC_DATA_DIR", str(ROOT / "data" / "public")))  # SEC, Reserva Federal, BLS y precios
 LOG_FILE = Path(_s("LOG_FILE", str(ROOT / "trading.log")))

@@ -180,6 +180,13 @@ def engine_switch() -> None:
         if p is not None and p.poll() not in (None, 0):
             st.error("El motor no pudo arrancar:")
             st.code(tail(MOTOR_LOG, 6) or "sin mensaje", language=None)
+    if config.SYNC_DIR:  # memoria compartida entre PCs (utils/sync.py)
+        saved, clash = db.get_state("sync:saved"), db.get_state("sync:conflict")
+        if clash:
+            st.warning(f"El PC «{clash.get('pc', '?')}» guardó en OneDrive una memoria más nueva y esta ya no se "
+                       "sube. Apaga los bots aquí y vuelve a abrir el lanzador para traerla.")
+        elif saved:
+            st.caption(f"Memoria guardada en OneDrive hace {(time.time() - saved['ts']) / 60:.0f} min")
 
 
 with st.sidebar:
