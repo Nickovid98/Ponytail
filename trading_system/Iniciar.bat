@@ -46,9 +46,11 @@ if not exist .env copy .env.example .env >nul
 rem Memoria de los bots compartida entre PCs (SYNC_DIR, la pone el lanzador de la cuenta de fondeo): trae la copia de
 rem OneDrive si va mas adelantada, y pregunta antes de arrancar si los bots estan encendidos en otro PC o si no hay
 rem memoria en ningun sitio.
+:traer
 venv\Scripts\python -m utils.sync traer
 if errorlevel 2 (
-  choice /c SN /m "Arrancar aqui de todas formas"
+  choice /c SNR /t 120 /d R /m "S arranca aqui igualmente, N sale, R vuelve a mirar (sola a los 2 minutos)"
+  if errorlevel 3 goto :traer
   if errorlevel 2 exit /b 1
   venv\Scripts\python -m utils.sync traer --forzar
 )

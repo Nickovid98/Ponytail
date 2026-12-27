@@ -64,7 +64,10 @@ quieras:
    pregunta antes de arrancar: si no, cada PC llevaría su propia cuenta. Un PC que se
    apagó sin avisar deja de contar a los 10 minutos.
 4. **Mejoras.** Cada vez que arranca, el lanzador trae de GitHub lo que se haya subido
-   desde otro PC o desde la nube.
+   a la rama de arriba. Una sesión en la nube sube a su propia rama: pide a Claude que la
+   fusione cuando la hayas revisado.
+   Para cambiar de PC, cierra la ventana de los bots en el viejo (deja la última copia y
+   suelta el candado) y abre el lanzador en el nuevo.
 5. **Claude, sin depender de otro PC.** En la app de Claude, pestaña Code, abre la
    carpeta `trading_system` del PC en el que estés; o desde cualquier navegador, en
    claude.ai/code, con el repositorio y la rama de arriba (una sesión en la nube mejora

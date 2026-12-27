@@ -53,8 +53,7 @@ def _progress(path) -> dict:
     try:
         if con.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise sqlite3.DatabaseError("base de datos dañada")
-        return {"saved": (_get(con, "sync:saved") or {}).get("ts", 0),
-                "engine": (_get(con, "engine") or {}).get("ts", 0)}
+        return {"mark": _get(con, "sync:saved"), "engine": (_get(con, "engine") or {}).get("ts", 0)}
     finally:
         con.close()
 
@@ -94,9 +93,11 @@ def save(db_path=None, sync_dir=None) -> Path | None:
     snap.parent.mkdir(parents=True, exist_ok=True)
     src = sqlite3.connect(db_path, timeout=10, isolation_level=None)
     try:
-        known = (_get(src, "sync:saved") or {}).get("ts", 0)
+        known = _get(src, "sync:saved")
         there = _mark(snap)
-        if there.get("ts", 0) > known:  # la marca viaja tal cual en la copia: igual = la misma copia
+        # La marca viaja tal cual dentro de la copia: distinta de la que conoce esta memoria = la guardó otro PC
+        # después. Se compara la marca entera, no qué hora es mayor: los relojes de dos PCs no coinciden.
+        if there and there != known:
             src.execute("INSERT OR REPLACE INTO kv VALUES(?,?)", ("sync:conflict", json.dumps(there)))
             return None
         src.execute("DELETE FROM kv WHERE key='sync:conflict'")
@@ -111,9 +112,13 @@ def save(db_path=None, sync_dir=None) -> Path | None:
             dst.execute("PRAGMA journal_mode=DELETE")  # un solo archivo: sin -wal ni -shm que OneDrive suba aparte
         finally:
             dst.close()
+        try:
+            _replace(tmp, snap)
+        except OSError:  # la copia no llegó: esta memoria no puede decir que la conoce
+            src.execute("INSERT OR REPLACE INTO kv VALUES(?,?)", ("sync:saved", json.dumps(known)))
+            raise
     finally:
         src.close()
-    _replace(tmp, snap)
     daily = snap.parent / "copias"  # una al día, las 7 últimas: deshacen lo que una sobrescritura se llevara
     daily.mkdir(exist_ok=True)
     today = daily / f"{snap.stem}.{dt.date.today():%Y-%m-%d}.db"
@@ -146,6 +151,21 @@ def holder(db_path=None, sync_dir=None) -> dict | None:
     if h.get("estado") == "encendido" and h.get("pc") != PC and age < STALE_S:
         return {**h, "age": age}
     return None
+
+
+def stale(db_path=None, sync_dir=None) -> dict | None:
+    """La marca de la copia de la carpeta si la guardó otro PC después de la última que conoce esta memoria (OneDrive
+    la bajó tarde): el motor se apaga para no operar ni subir una memoria vieja. OSError si no se puede leer."""
+    db_path, snap, _ = _where(db_path, sync_dir)
+    if snap is None or not db_path.exists():
+        return None
+    con = sqlite3.connect(db_path, timeout=10)
+    try:
+        known = _get(con, "sync:saved")
+    finally:
+        con.close()
+    there = _mark(snap)
+    return there if there and known and there != known else None
 
 
 def restore(db_path=None, sync_dir=None, force: bool = False) -> tuple[int, str]:
@@ -188,10 +208,14 @@ def restore(db_path=None, sync_dir=None, force: bool = False) -> tuple[int, str]
                        f"abre OneDrive con tu cuenta y espera a que sincronice esa carpeta (las copias de días "
                        f"anteriores están en su subcarpeta «copias»). Si quieres empezar con una cuenta nueva, "
                        f"arranca igualmente.")
-        if local and there["saved"] <= local["saved"]:
+        if local and (not there["mark"] or there["mark"] == local["mark"]):
             return 0, "La memoria de este PC está al día."
-        if db_path.exists():  # lo que se sustituye no se pierde
-            keep = db_path.with_name(f"{db_path.stem}.antes-de-traer.db")
+        if local and not local["mark"] and not force:
+            return 3, (f"Este PC tiene una memoria de los bots que nunca se guardó en {snap.parent}, y allí hay otra. "
+                       "Si arrancas igualmente, se trae la de la carpeta y la de este PC se guarda aparte "
+                       f"({db_path.stem}.antes-de-traer.<fecha>.db).")
+        if db_path.exists():  # lo que se sustituye no se pierde: cada vez en un archivo con su fecha
+            keep = db_path.with_name(f"{db_path.stem}.antes-de-traer.{dt.datetime.now():%Y%m%d-%H%M%S}.db")
             old, k = sqlite3.connect(db_path, timeout=10), sqlite3.connect(keep)
             try:
                 old.backup(k)
@@ -208,8 +232,9 @@ def restore(db_path=None, sync_dir=None, force: bool = False) -> tuple[int, str]
         finally:
             src.close()
             dst.close()
-    when = (f"guardada el {dt.datetime.fromtimestamp(there['saved']):%d-%m a las %H:%M}" if there["saved"] else
-            "copia hecha a mano")
+    mark = there["mark"]
+    when = (f"guardada por «{mark.get('pc', '?')}» el {dt.datetime.fromtimestamp(mark['ts']):%d-%m a las %H:%M}"
+            if mark else "copia hecha a mano")
     return 0, f"Memoria de los bots traída de {snap.parent} ({when})."
 
 
@@ -224,6 +249,13 @@ if __name__ == "__main__":
         print(f"Memoria guardada en {path}." if path else
               "Nada guardado: sin carpeta sincronizada, sin base de datos o porque otro PC guardó una más nueva.")
         sys.exit(0)
+    if sys.platform == "win32" and "--forzar" not in sys.argv:  # recién encendido: que OneDrive baje lo nuevo antes
+        import ctypes
+        ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        up = ctypes.windll.kernel32.GetTickCount64() / 1000
+        if up < 180:
+            print(f"Windows acaba de arrancar: espero {180 - up:.0f} s a que OneDrive se ponga al día...", flush=True)
+            time.sleep(180 - up)
     try:
         code, msg = restore(force="--forzar" in sys.argv)
     except Exception as e:  # un fallo de la sincronización no impide arrancar con la memoria de este PC

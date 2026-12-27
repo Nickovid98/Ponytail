@@ -2689,10 +2689,16 @@ def check_sync():
         con = sqlite3.connect(b, isolation_level=None)
         con.executemany("INSERT INTO ops VALUES(?)", [(i,) for i in range(3)])
         con.close()
-        assert pc("B", sync.save, b, cloud) == snap and ops(snap) == 8
+        real_time = sync.time.time
+        sync.time.time = lambda: real_time() - 3600  # el reloj de B va una hora atrasado: no puede contar quién es mayor
+        try:
+            assert pc("B", sync.save, b, cloud) == snap and ops(snap) == 8
+        finally:
+            sync.time.time = real_time
         assert pc("A", sync.save, a, cloud) is None and ops(snap) == 8 and kv(a, "sync:conflict")["pc"] == "B"
+        assert pc("A", sync.stale, a, cloud)["pc"] == "B"  # el motor de A se apagaría
         assert pc("A", sync.restore, a, cloud)[0] == 0 and ops(a) == 8 and kv(a, "sync:conflict") is None
-        assert ops(a.with_name("bots.antes-de-traer.db")) == 5
+        assert ops(max(a.parent.glob("bots.antes-de-traer.*.db"))) == 5 and pc("A", sync.stale, a, cloud) is None
         assert pc("A", sync.save, a, cloud) == snap and kv(a, "sync:conflict") is None  # ya al día, guarda
         # Una copia dañada no sustituye a la memoria del PC, y sin memoria en el PC se pregunta; al guardar se
         # cambia por una sana.
@@ -2701,6 +2707,18 @@ def check_sync():
         assert code == 0 and "no se puede leer" in msg and ops(a) == 8, msg
         assert pc("C", sync.restore, root / "pc_c" / "bots.db", cloud)[0] == 3
         assert pc("A", sync.save, a, cloud) == snap and ops(snap) == 8
+        # Una memoria que nunca se compartió no se sustituye sin preguntar; forzado, se trae y la suya queda aparte.
+        x = root / "pc_x" / "bots.db"
+        x.parent.mkdir()
+        con = sqlite3.connect(x, isolation_level=None)
+        con.execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("CREATE TABLE ops(n INTEGER)")
+        con.execute("INSERT INTO ops VALUES(1)")
+        con.close()
+        code, msg = pc("X", sync.restore, x, cloud)
+        assert code == 3 and "nunca se guardó" in msg and ops(x) == 1, msg
+        assert pc("X", sync.restore, x, cloud, force=True)[0] == 0 and ops(x) == 8
+        assert ops(next(x.parent.glob("bots.antes-de-traer.*.db"))) == 1
         # De las copias diarias quedan las 7 últimas.
         for day in range(10):
             (cloud / "copias" / f"bots.2020-01-{day + 10}.db").write_bytes(b"x")

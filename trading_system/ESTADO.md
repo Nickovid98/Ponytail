@@ -797,6 +797,18 @@ Control.
 bajando la copia, el acceso directo, el motor). Una sesión en la nube (claude.ai/code) mejora el código y lo sube,
 pero no enciende los bots.
 
+**Revisión con varios agentes (26-12, 3 enfoques y 9 verificaciones).** Confirmó y se arregló: al iniciar sesión el
+lanzador podía decidir antes de que OneDrive bajara la copia nueva (ahora espera hasta 3 minutos desde el arranque
+de Windows y el motor se apaga solo si ve una copia más nueva de otro PC: `sync.stale`); un reloj adelantado podía
+pisar la memoria del otro PC (ahora se compara la marca entera, no qué hora es mayor); una memoria que nunca se
+compartió se sustituía sin preguntar (ahora pregunta, y lo sustituido se guarda con fecha); la pregunta del candado
+esperaba para siempre en la ventana minimizada (ahora vuelve a mirar sola cada 2 minutos), y un cambio en el lanzador
+de la cuenta de fondeo no valía hasta el arranque siguiente (ahora se actualiza antes de leer sus valores). Refutado:
+que al apagar Windows el motor muera sin la última copia. Quedan sin arreglar, por baja gravedad: el instalador no
+admite un paréntesis en la ruta ni comprueba la versión de Python. La sesión de la nube subió su trabajo a la rama
+`claude/modest-goldberg-bdhgxl` (tres commits, entre ellos "Fix four engine faults found in the cloud review"): no
+está fusionado; falta que el usuario lo autorice.
+
 **Techo (ponytail).** El candado llega con el retraso de OneDrive: dos PCs que arrancan en el mismo minuto se cuelan, y
 entonces el que guarde después no sube nada y la app lo avisa. Las mejoras se cargan al abrir el lanzador, no mientras
 corre. La pregunta del lanzador espera a que alguien conteste, también al iniciar Windows.

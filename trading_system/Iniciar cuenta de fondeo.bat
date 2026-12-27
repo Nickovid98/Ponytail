@@ -1,5 +1,14 @@
 @echo off
 setlocal
+rem Primero las mejoras de GitHub y volver a empezar, para que un cambio en este archivo valga ya en este arranque
+rem (Iniciar.bat ve BOTS_AL_DIA y no lo repite).
+if not defined BOTS_AL_DIA (
+  set "BOTS_AL_DIA=1"
+  set "GIT_TERMINAL_PROMPT=0"
+  set "GCM_INTERACTIVE=never"
+  where git >nul 2>nul && (git -C "%~dp0." pull --ff-only --quiet || echo No se pudo traer la ultima version de GitHub: se arranca con la de este PC.)
+  "%~f0"
+)
 rem Cuenta de fondeo SIMULADA: 50.000 USD con cripto, acciones de EE. UU. y divisas (euro, libra y yen contra
 rem el dolar), en largo y en corto.
 rem Precios reales y ninguna orden sale de este equipo. Estos valores mandan sobre .env solo en esta ventana.

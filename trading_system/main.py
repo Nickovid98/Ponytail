@@ -101,6 +101,12 @@ async def sync_loop() -> None:
     while True:
         await asyncio.sleep(sync.BEAT_EVERY_S)
         try:
+            other = await asyncio.to_thread(sync.stale)
+            if other:  # otro PC guardó después (OneDrive la bajó tarde): ni operar con esta memoria ni subirla
+                db.set_state("sync:conflict", other)
+                db.set_state("ctl:engine", "stop")
+                log.warning("El PC «%s» guardó una memoria más nueva: el motor se apaga para no pisarla.", other.get("pc"))
+                return
             await asyncio.to_thread(sync.beat)
             if time.time() - last >= sync.SAVE_EVERY_S:
                 last = time.time()
@@ -135,6 +141,14 @@ async def main(once: bool = False) -> None:
     if engine and time.time() - engine["ts"] < 20:
         # ponytail: el candado es el latido. Techo: dos arranques en el mismo instante se cuelan. Mejora: bloqueo de archivo.
         raise SystemExit("Ya hay un motor en marcha. Apágalo desde la app, o espera 20 segundos si se cerró mal.")
+    if config.SYNC_DIR and not once:
+        try:
+            other = sync.stale()
+        except Exception:
+            other = None  # OneDrive no deja leer la copia: se arranca con la memoria de este PC
+        if other:
+            raise SystemExit(f"El PC «{other.get('pc')}» guardó en {config.SYNC_DIR} una memoria más nueva que la de "
+                             "este PC. Cierra la ventana de los bots y vuelve a abrir el lanzador para traerla.")
     db.set_state("engine", {"pid": os.getpid(), "ts": time.time()})
     db.del_state("ctl:engine")  # una orden de parada vieja no apaga un motor nuevo
     if not once and stay_awake():
