@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 30-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
@@ -988,8 +988,15 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
    (regla 5 de "Investigar estrategias"); lo honesto es compararla con lo ya simulado, que perdió dinero. Mezcla
    cripto y acciones en una cuenta y no tiene un backtest igual.
 1c. **Lo hecho en la nube (27-12)**, en la rama `claude/modest-goldberg-bdhgxl`: cuatro fallos del motor arreglados,
-   una mejora adoptada y una estrategia examinada y descartada. Hecho cuando esa rama esté traída a esta desde el
-   PC nuevo del usuario y la app de la cuenta de fondeo reiniciada, para que el motor use el código nuevo.
+   el arranque sin red, los avisos al móvil y una estrategia examinada y descartada. Hecho cuando esa rama esté traída
+   a esta en el PC del usuario y la app de la cuenta de fondeo reiniciada, para que el motor use el código nuevo.
+   El 30-12 pidió "activa todo y deja que trabaja desde este mismo pc". Desde la nube no se pudo: ninguna carpeta de
+   su PC está compartida con las sesiones de la nube. Dos vías: compartir la carpeta del programa en la app de
+   escritorio de Claude (Configuración, Claude Code, Remote Control) y volver a pedirlo en la nube, o abrir en ese PC
+   una sesión de Claude (app de escritorio, pestaña Code) con la instrucción que se le dio: traer esta rama (o
+   clonarla si el programa no está), pasar `selfcheck.py`, reiniciar la app de la cuenta de fondeo, comprobar que
+   arranca sola al iniciar sesión, seguir 1d si es el PC nuevo (la memoria `trades_fondeo.db` la copia él del PC
+   viejo) y explicarle sus pasos para los avisos (1e).
 1d. **Pasar la plataforma al PC desde el que escribe el usuario (26-12).** Pidió: "necesito que desde el pc que te
    estoy escribiendo se inicie tambien la plataforma, se pueda mejorar y hacer de todo mediante claude y demás
    herramientas, ya que la computadora donde esta la sesion no sera usada". Pasos en el `README.md`, "Puesta en
@@ -1317,3 +1324,6 @@ del usuario.
     - Preguntas nuevas para el usuario: avisos al móvil y cuentas gratuitas de datos (9 y 10).
     - "Sí, quiero avisos": ntfy sin cuenta, aviso al encender y al apagar el motor y latido para healthchecks.io
       (`utils/notifier.py`, pasos en "Alertas" del `README.md`).
+23. **30-12, "activa todo y deja que trabaja desde este mismo pc".** Desde la nube no se pudo entrar en su PC (ninguna
+    carpeta compartida con las sesiones de la nube); quedó la instrucción para una sesión de Claude en su PC
+    (Pendientes 1c).
