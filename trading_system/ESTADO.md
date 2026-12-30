@@ -1,14 +1,14 @@
 # Estado del proyecto
 
-Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 30-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
 - **Dónde está el código.** En la rama `claude/alpha-vantage-mcp-connection-xpwtx6`. La rama por defecto del
   repositorio (`bench/agentic-126`) no contiene `trading_system/`: una sesión nueva tiene que traer la primera
   (`git fetch origin <rama> && git merge --ff-only FETCH_HEAD`, probado en un clon nuevo el 15-11). No se ha
-  pedido un pull request. El trabajo en la nube del 27-12 está en `claude/modest-goldberg-bdhgxl`, pendiente de
-  traer a esta rama.
+  pedido un pull request. El trabajo en la nube del 27-12 (rama `claude/modest-goldberg-bdhgxl`) ya está traído a
+  esta rama (ver "Rama de la nube traída").
 - **Qué funciona.** El motor (cinco bots, jefe, riesgo, selección natural), la app local, el simulador con cuenta
   fondeada y examen fuera de muestra, y el modo Topstep contra una API falsa. Desde el 16-11, además, la cuenta de
   fondeo simulada en vivo (`Iniciar cuenta de fondeo.bat`): 50.000, cripto y las siete acciones del usuario con
@@ -1087,6 +1087,12 @@ ntfy falso local: activar, probar, el estado del latido y desactivar con y sin r
 **Sin comprobar.** El móvil: que la app ntfy enseñe bien los avisos y que las anulaciones de cada latido no se vean
 (en iPhone, nada probado). Lo dirá "Probar" en el móvil del usuario.
 
+**Otra versión, descartada (30-12).** El 27-12, sin saber de esta, la sesión de la nube hizo otra (`b77dc5d`: el
+canal en `.env` y el aviso de "sin señales" con healthchecks.io, que pide cuenta). Se quitó al traer esta rama a la
+suya: esta hace lo mismo sin tocar `.env` ni abrir cuentas. Lección de esa prueba: desde la nube, ntfy.sh corta a
+veces con 429 ("daily message quota reached") porque la salida a internet la comparten muchos; los avisos se
+prueban en el PC del usuario, donde el cupo es suyo.
+
 **Techo (ponytail).** El nombre del canal es la llave (quien lo sepa lee y publica) y ntfy.sh guarda los mensajes 12
 horas: los avisos solo llevan operaciones simuladas y el nombre del PC. El de "sin señales" llega entre 15 y 45 minutos
 después de que el motor deje de latir, y no salta si el motor late pero no tiene mercado (eso lo enseña la app). Con
@@ -1114,6 +1120,10 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
    vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control". Hecho en el código (ver "En
    cualquier PC"). Falta en el PC nuevo: abrir `OneDrive\Ponytail\Instalar en este PC.bat` y comprobar que el motor
    arranca solo, que la cuenta sigue en la n.º 2 con su historia y que una sesión de Claude trabaja en esa carpeta.
+   El 30-12 lo volvió a pedir, a una sesión de la nube: "activa todo y deja que trabaja desde este mismo pc". Desde
+   la nube no se puede abrir el instalador ni pulsar en su app: le tocan tres pasos en el PC desde el que escribe
+   (abrir el instalador, activar los avisos en Ajustes y pulsar "Probar"); con los bots del PC viejo apagados, o el
+   lanzador pregunta "Arrancar aqui de todas formas".
 2. **Aclarar el objetivo** (respuesta 2) antes de tocar nada de estrategia.
 3. **Prueba de "acciones en juego"**, solo si el usuario la elige y aporta claves de una cuenta paper de Alpaca.
    Falta un cargador de velas de acciones de Alpaca (5 minutos, dos años o más, universo amplio) y elegir cada
@@ -1443,3 +1453,6 @@ del usuario.
       minutos (en ntfy.sh sustituirlo con el mismo id no funciona: probado el 27-12).
     - 27-12: revisados con varios agentes; arreglados el servidor vacío de la plantilla, la caída anunciada como
       parada, el "ya vuelven" y el estado del latido en la app.
+25. **30-12, "activa todo y deja que trabaja desde este mismo pc"**, a una sesión de la nube. Los pasos que quedan son
+    del usuario en ese PC (Pendientes 1c). La rama de la nube se puso al día con esta, quitando su versión repetida de
+    los avisos (`b77dc5d`) y una nota que proponía Remote Control.
