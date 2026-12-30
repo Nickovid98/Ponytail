@@ -26,7 +26,7 @@ from agents.macro_agent import MacroAgent
 from agents.sentiment_agent import SentimentAgent
 from agents.smc_agent import SMCAgent
 from agents.wyckoff_agent import WyckoffAgent
-from utils import db, notifier, token_budget, trade_logger
+from utils import db, notifier, sync, token_budget, trade_logger
 from utils.exchange import CcxtBroker, Market, PaperBroker
 
 log = logging.getLogger("main")
@@ -83,7 +83,6 @@ async def boss_loop(boss: BossAgent) -> None:
         try:
             await boss.tick()
             db.del_state("boss:error")
-            notifier.alive()  # healthchecks.io: si deja de llegar, avisa de que el motor o el PC se han caído
         except Exception as e:
             log.exception("Ciclo del jefe fallido; se reintenta")
             db.set_state("boss:error", {"ts": time.time(), "error": type(e).__name__})  # la app lo enseña
@@ -98,6 +97,47 @@ async def alive_loop() -> None:
     while True:
         db.set_state("engine", {"pid": os.getpid(), "ts": time.time()})
         await asyncio.sleep(3)
+
+
+async def sync_loop() -> None:
+    """Memoria compartida entre PCs (SYNC_DIR): latido del candado cada 2 minutos y copia cada 10."""
+    last = time.time()
+    while True:
+        await asyncio.sleep(sync.BEAT_EVERY_S)
+        try:
+            other = await asyncio.to_thread(sync.stale)
+            if other:  # otro PC guardó después (OneDrive la bajó tarde): ni operar con esta memoria ni subirla
+                db.set_state("sync:conflict", other)
+                db.set_state("ctl:engine", "stop")
+                log.warning("El PC «%s» guardó una memoria más nueva: el motor se apaga para no pisarla.", other.get("pc"))
+                return
+            await asyncio.to_thread(sync.beat)
+            if time.time() - last >= sync.SAVE_EVERY_S:
+                last = time.time()
+                if await asyncio.to_thread(sync.save) is None and db.get_state("sync:conflict"):
+                    log.warning("Otro PC guardó en %s una memoria más nueva: esta no se sube.", config.SYNC_DIR)
+        except Exception:
+            log.warning("No se pudo guardar la memoria en %s; se reintenta", config.SYNC_DIR, exc_info=True)
+
+
+async def life_loop() -> None:
+    """Aviso al móvil si los bots dejan de dar señales (PC apagado, sin internet, motor colgado): cada
+    notifier.LIFE_EVERY_S, y al momento si se acaba de activar el canal en la app, anula el aviso programado y programa
+    otro (notifier.alive). Un latido fallido se reintenta cada minuto. Sin canal activado no hace nada."""
+    last, where = 0.0, None
+    while True:
+        try:
+            url = notifier.channel()
+            if url and (url != where or time.time() - last >= notifier.LIFE_EVERY_S):
+                await asyncio.to_thread(notifier.alive, sync.PC)
+                last, where = time.time(), url
+        except Exception as e:
+            log.warning("No se pudo renovar el aviso de «sin señales» (%s); se reintenta en un minuto", type(e).__name__)
+            try:  # la app lo enseña en Ajustes
+                db.set_state("notify:beat", {**(db.get_state("notify:beat") or {}), "error": type(e).__name__})
+            except Exception:
+                pass
+        await asyncio.sleep(60)
 
 
 async def optimizer_loop() -> None:
@@ -143,14 +183,59 @@ async def main(once: bool = False) -> None:
     if engine and time.time() - engine["ts"] < 20:
         # ponytail: el candado es el latido. Techo: dos arranques en el mismo instante se cuelan. Mejora: bloqueo de archivo.
         raise SystemExit("Ya hay un motor en marcha. Apágalo desde la app, o espera 20 segundos si se cerró mal.")
+    if config.SYNC_DIR and not once:
+        try:
+            other = sync.stale()
+        except Exception:
+            other = None  # OneDrive no deja leer la copia: se arranca con la memoria de este PC
+        if other:
+            raise SystemExit(f"El PC «{other.get('pc')}» guardó en {config.SYNC_DIR} una memoria más nueva que la de "
+                             "este PC. Cierra la ventana de los bots y vuelve a abrir el lanzador para traerla.")
     db.set_state("engine", {"pid": os.getpid(), "ts": time.time()})
     db.del_state("ctl:engine")  # una orden de parada vieja no apaga un motor nuevo
     if not once and stay_awake():
         log.info("Windows no se suspenderá por inactividad mientras el motor esté encendido (KEEP_AWAKE).")
+    shared = config.SYNC_DIR and not once
+    if shared:
+        try:
+            sync.beat()
+            log.info("Memoria compartida en %s: copia cada %d min y al apagarse.", config.SYNC_DIR,
+                     sync.SAVE_EVERY_S // 60)
+        except OSError:
+            log.warning("No se puede escribir en %s: la memoria no se comparte", config.SYNC_DIR, exc_info=True)
+    # El candado y las copias desde el primer momento, también mientras espera al mercado sin red: si no, a los 10
+    # minutos sin latido otro PC arrancaría los bots sin preguntar.
+    shared_loop = asyncio.create_task(sync_loop()) if shared else None
+    life = None
+    if not once:  # al móvil, con el aviso de «sin señales» armado desde el primer momento, también sin mercado
+        notifier.send(f"🟢 Bots encendidos en el PC {sync.PC}.")
+        life = asyncio.create_task(life_loop())
+    crash = None
     try:
         await _main(once)
+    except (Stop, KeyboardInterrupt, asyncio.CancelledError):
+        raise
+    except BaseException as e:  # una caída, no una parada: la app no lo vuelve a encender
+        crash = type(e).__name__
+        raise
     finally:
+        for task in (shared_loop, life):
+            if task:
+                task.cancel()
+        try:  # antes de soltar el candado y con tiempos cortos
+            if not once and crash:
+                notifier.crashed(sync.PC, crash)  # sin anular el de «sin señales», que llega igual si este no llega
+            elif not once:
+                notifier.stopped(sync.PC)
+        except Exception:
+            log.warning("No se pudo avisar al móvil del apagado", exc_info=True)
         db.del_state("engine")
+        if shared:  # la última copia, y el aviso de que este PC ya no tiene los bots
+            try:
+                sync.save()
+                sync.beat("apagado")
+            except Exception:
+                log.warning("No se pudo dejar la última copia en %s", config.SYNC_DIR, exc_info=True)
 
 
 async def _main(once: bool) -> None:
@@ -193,7 +278,6 @@ async def _main(once: bool) -> None:
                 for v in b["votes"].values():
                     print(f"  {v['version']:<22} {v['direction']:<8} {v['confidence']:>3}  {v['rationale']}")
             return
-        notifier.send(f"▶️ Motor encendido: los bots vigilan {len(config.SYMBOLS)} activos")
         await asyncio.gather(*(agent_loop(a, market, evo) for a in agents), boss_loop(boss), optimizer_loop(),
                              alive_loop())
     finally:
@@ -218,4 +302,3 @@ if __name__ == "__main__":
         print("\nMotor detenido. Las posiciones abiertas siguen con su SL/TP.")
     except Stop:
         log.info("Motor apagado desde la app.")
-        notifier.send("⏹ Motor apagado desde la app: nadie vigila las posiciones simuladas hasta que vuelva a encenderse")

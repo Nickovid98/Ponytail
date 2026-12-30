@@ -96,6 +96,13 @@ def make_exchange():
     return ex
 
 
+def until_close(start_s: float | None, span_s: float, ttl: float) -> float:
+    """Caducidad de unas velas en caché: no más allá del cierre de la última (start_s, cuándo empezó) si aún no ha
+    cerrado. Después se vuelven a pedir, y la vela que acaba de cerrar llega entera, no como estaba al pedirla."""
+    left = start_s + span_s - time.time() if start_s is not None else 0
+    return min(ttl, max(1.0, left)) if left > 0 else ttl
+
+
 class Market:
     """Datos de mercado cacheados. Cripto por CCXT; las acciones (símbolos sin "/") y las divisas (EUR/USD...) por Yahoo."""
 
@@ -139,7 +146,9 @@ class Market:
         rows = cache.cache_get(key)
         if rows is None:
             rows = (await yahoo_chart(rm.yahoo_symbol(symbol), interval, YAHOO_RANGE[interval]))["rows"]
-            cache.cache_set(key, rows, cache.window(self._seconds(interval) / 4) if open_now else 1800)
+            span = self._seconds(interval)
+            cache.cache_set(key, rows, until_close(rows[-1][0] / 1000 if rows else None, span,
+                                                   cache.window(span / 4) if open_now else 1800))
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df.ts, unit="ms", utc=True)
         if tf == "4h":
@@ -180,9 +189,10 @@ class Market:
             else:
                 rows = await self.ex.fetch_ohlcv(symbol, tf, limit=n)
             # ponytail: al caducar se vuelve a pedir la ventana entera. Techo:
-            # 1 petición por (símbolo, timeframe) cada 1-3 minutos. Si el rate
-            # limit aprieta, pasar a descarga incremental con `since`.
-            cache.cache_set(key, rows, cache.window(self.ex.parse_timeframe(tf) / 4))
+            # 1 petición por (símbolo, timeframe) cada 1-3 minutos y al cerrar cada vela.
+            # Si el rate limit aprieta, pasar a descarga incremental con `since`.
+            span = self.ex.parse_timeframe(tf)
+            cache.cache_set(key, rows, until_close(rows[-1][0] / 1000 if rows else None, span, cache.window(span / 4)))
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df.ts, unit="ms", utc=True)
         # Solo velas cerradas, como en las acciones y en el backtest: el exchange también manda la vela en curso, y

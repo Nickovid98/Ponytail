@@ -21,7 +21,7 @@ import streamlit as st
 import config
 import optimizer
 from agents import AGENT_LABELS
-from utils import db, token_budget, trade_logger
+from utils import db, notifier, token_budget, trade_logger
 from utils import public_data as pdx
 from utils import risk_manager as risk
 
@@ -180,6 +180,13 @@ def engine_switch() -> None:
         if p is not None and p.poll() not in (None, 0):
             st.error("El motor no pudo arrancar:")
             st.code(tail(MOTOR_LOG, 6) or "sin mensaje", language=None)
+    if config.SYNC_DIR:  # memoria compartida entre PCs (utils/sync.py)
+        saved, clash = db.get_state("sync:saved"), db.get_state("sync:conflict")
+        if clash:
+            st.warning(f"El PC «{clash.get('pc', '?')}» guardó en OneDrive una memoria más nueva y esta ya no se "
+                       "sube. Apaga los bots aquí y vuelve a abrir el lanzador para traerla.")
+        elif saved:
+            st.caption(f"Memoria guardada en OneDrive hace {(time.time() - saved['ts']) / 60:.0f} min")
 
 
 with st.sidebar:
@@ -789,6 +796,22 @@ def watch_room() -> None:
 
 
 # --- 6. Ajustes --------------------------------------------------------------
+@st.fragment(run_every=20)
+def life_status() -> None:
+    """Si el motor de esta app renueva de verdad el aviso de «sin señales», que «Probar» no puede ver."""
+    engine, beat = db.get_state("engine"), db.get_state("notify:beat") or {}
+    if not (engine and time.time() - engine["ts"] < 20):
+        st.info("Con el motor apagado no llega ningún aviso: empiezan al encenderlo.")
+    elif beat.get("error"):
+        st.warning(f"El motor no consigue renovar el aviso de «sin señales» ({beat['error']}): ¿hay internet? "
+                   "Lo reintenta cada minuto.")
+    elif beat.get("ts") and time.time() - beat["ts"] < notifier.LIFE_EVERY_S + 300:
+        st.success(f"El motor renovó el aviso de «sin señales» hace {(time.time() - beat['ts']) / 60:.0f} min.")
+    else:
+        st.warning("El motor aún no renueva el aviso de «sin señales». Si en dos minutos sigue así, cierra la ventana "
+                   "de los bots y ábrela otra vez: puede que el motor lleve el código anterior.")
+
+
 def settings() -> None:
     left, right = st.columns([3, 2])
     with left:
@@ -824,14 +847,38 @@ def settings() -> None:
                 (True, "Precios del mercado", f"{config.EXCHANGE_ID}, sin clave en simulación"),
                 (config.USE_CLAUDE, "Clave de Anthropic", "el bot Macro puntúa titulares y los relevos los diagnostica Claude"),
                 (bool(config.EXCHANGE_API_KEY), "Claves del exchange", "solo para órdenes reales o de sandbox"),
-                (bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID) or bool(config.DISCORD_WEBHOOK_URL)
-                 or bool(config.NTFY_TOPIC), "Avisos al móvil (ntfy, Telegram o Discord)",
-                 "aperturas, cierres, kill switch, relevos y encendido o apagado del motor"),
-                (bool(config.HEALTHCHECK_URL), "Aviso si el motor o el PC se caen",
-                 "healthchecks.io avisa si deja de recibir el latido del motor"),
+                (bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID) or bool(config.DISCORD_WEBHOOK_URL),
+                 "Avisos a Telegram o Discord", "aperturas, cierres y relevos en el móvil"),
                 (bool(config.ALPHAVANTAGE_API_KEY), "Clave de Alpha Vantage", "titulares para el bot Macro")):
             st.markdown(f"{'✅' if ok else '⬜'} **{what}** · {why}")
         st.caption("Las claves van en el archivo .env de esta carpeta, nunca en la app ni en un chat.")
+        st.subheader("Avisos al móvil")
+        ntfy = db.get_state("notify:ntfy")
+        if not ntfy:
+            st.markdown("Gratis y sin cuenta, con la app **ntfy**: cada operación, el kill switch y los relevos, cuándo "
+                        "se encienden, se apagan o se cae el motor, y un aviso si los bots dejan de dar señales (PC "
+                        "apagado o sin internet) en menos de 45 minutos.")
+            if st.button("Activar avisos al móvil", type="primary"):
+                db.del_state("notify:beat")
+                db.set_state("notify:ntfy", {"topic": notifier.new_topic()})
+                st.rerun()
+        else:
+            st.markdown("1. Instala **ntfy** en el móvil (Google Play o App Store).\n"
+                        f"2. En la app, pulsa **+** y escribe este canal: `{ntfy['topic']}`\n"
+                        "3. Pulsa **Probar**: llega un aviso ahora y otro al minuto, como el de «sin señales». Si llega "
+                        "uno con ❌, algo falla: díselo a Claude.")
+            a, b = st.columns(2)
+            if a.button("Probar", type="primary", width="stretch"):
+                st.toast("Enviado: mira el móvil." if notifier.test() else "No se pudo enviar: ¿hay internet?")
+            if b.button("Desactivar", width="stretch"):
+                if notifier.quiet():  # si ntfy no anula el programado, el canal se queda: si no, llegaría igual
+                    db.del_state("notify:ntfy")
+                    db.del_state("notify:beat")
+                    st.rerun()
+                st.toast("No se pudo desactivar: ¿hay internet? Inténtalo otra vez.")
+            life_status()
+            st.caption("El nombre del canal es la llave: quien lo sepa puede leer los avisos (solo llevan operaciones "
+                       "simuladas y el nombre del PC). No lo compartas; si se escapa, desactiva y vuelve a activar.")
         tok = token_budget.today()
         st.subheader("Consumo de Claude hoy")
         st.progress(min(1.0, tok["llm"] / config.DAILY_TOKEN_BUDGET),

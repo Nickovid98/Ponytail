@@ -154,11 +154,15 @@ USE_CLAUDE = bool(_s("ANTHROPIC_API_KEY") or _s("ANTHROPIC_AUTH_TOKEN"))
 TELEGRAM_BOT_TOKEN = _s("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = _s("TELEGRAM_CHAT_ID")
 DISCORD_WEBHOOK_URL = _s("DISCORD_WEBHOOK_URL")
-NTFY_TOPIC = _s("NTFY_TOPIC")  # canal de ntfy.sh (sin cuenta); quien sepa el nombre puede leerlo: que sea difícil
-HEALTHCHECK_URL = _s("HEALTHCHECK_URL")  # dirección de latido de healthchecks.io: avisa si el motor deja de dar señales
+# Avisos al móvil con ntfy: el canal se activa en la app (Ajustes) y vive en la base de datos, no aquí. El servidor solo
+# se cambia para usar uno propio.
+NTFY_SERVER = (_s("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")  # la línea vacía de la plantilla también
 
 # --- Almacenamiento --------------------------------------------------------
 DB_PATH = Path(_s("DB_PATH", str(ROOT / "trades_history.db")))
+# Carpeta sincronizada (OneDrive) donde el motor deja copia de su memoria para seguir en otro PC (utils/sync.py).
+# Vacía, la memoria se queda en este PC. La pone el lanzador de la cuenta de fondeo.
+SYNC_DIR = _s("SYNC_DIR")
 CACHE_DIR = Path(_s("CACHE_DIR", str(ROOT / "data" / "cache")))
 PUBLIC_DATA_DIR = Path(_s("PUBLIC_DATA_DIR", str(ROOT / "data" / "public")))  # SEC, Reserva Federal, BLS y precios
 LOG_FILE = Path(_s("LOG_FILE", str(ROOT / "trading.log")))

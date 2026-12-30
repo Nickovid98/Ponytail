@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Actualizado el 30-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
+Actualizado el 27-12-2026. Quien cierre una tarea actualiza este archivo en el mismo commit.
 
 ## En una pantalla
 
@@ -30,15 +30,23 @@ Actualizado el 30-12-2026. Quien cierre una tarea actualiza este archivo en el m
   sesión en Windows. La cuenta 1 se dio por perdida (estaba parada a 2,76 de su suelo) y la 2, que exige más
   acuerdo, no ha abierto nada desde el 09-12. La revisión del motor y la búsqueda de mejoras se agotaron tres veces
   por el límite de uso; el 13-12 se relanzaron en la nube y el 27-12 terminaron: cuatro fallos arreglados y una
-  mejora (rama `claude/modest-goldberg-bdhgxl`, sin fusionar todavía; ver "Resumen de la sesión en la nube").
+  mejora (rama `claude/modest-goldberg-bdhgxl`, revisada y traída a esta rama; ver "Resumen de la sesión en la nube").
+- **En cualquier PC (26-12).** El PC donde corrían los bots se va a apagar. `Instalar en este PC.bat` (con copia en
+  `OneDrive\Ponytail`) monta la mesa en otro PC, la memoria de la cuenta viaja por OneDrive con candado de un PC a la
+  vez, y el lanzador trae de GitHub las mejoras al arrancar. El repositorio `Ponytail` es público: el código y este
+  archivo los puede leer cualquiera (pregunta 11).
+- **Avisos al móvil (26 y 27-12).** Con la app ntfy, gratis y sin cuenta; se activan en la app de la cuenta de fondeo
+  (Ajustes). Revisados con varios agentes y probados contra ntfy.sh de verdad (ver "Avisos al móvil con ntfy"). Falta
+  que el usuario los active y pulse "Probar" en su móvil.
 - **Recomendación dada al usuario.** No poner dinero ni pagar una evaluación de fondeo con este bot. Elegir entre
   parar o hacer una última prueba bien hecha ("acciones en juego" con datos de Alpaca) con el criterio de
   aprobado fijado de antemano. No ha contestado todavía.
 
 ## Resumen de la sesión en la nube (27-12)
 
-Rama: `claude/modest-goldberg-bdhgxl`, sin fusionar. Se trae desde el PC nuevo del usuario y después se reinicia la app
-de la cuenta de fondeo para que el motor use el código nuevo. `selfcheck.py` pasa entero en el último commit.
+Rama: `claude/modest-goldberg-bdhgxl`, traída a la rama de trabajo tras revisarla (ver "Rama de la nube traída", en
+"En cualquier PC"), y la app de la cuenta de fondeo reiniciada para que el motor use el código nuevo. `selfcheck.py`
+pasa entero en el último commit.
 - **Arreglado** (cuatro fallos del motor, cada uno con su comprobación):
   - Si al encender el PC aún no había internet, el motor se apagaba y nadie lo volvía a encender. Ahora espera y lo
     sigue intentando cada minuto hasta que vuelve la red, y la app lo enseña como aviso.
@@ -48,17 +56,14 @@ de la cuenta de fondeo para que el motor use el código nuevo. `selfcheck.py` pa
     simulaciones.
   - En acciones, los bloques de 4 horas llevaban dentro una vela de 1 hora sin terminar (y en algunas simulaciones,
     un trozo del futuro). Corregido en vivo y en el simulador.
-- **Mejorado:** el arranque sin internet (el primer punto) y, a petición del usuario, los avisos al móvil: ntfy
-  (gratis y sin cuenta), aviso al encender y al apagar el motor, y el latido para healthchecks.io, que avisa si el PC o
-  el motor se caen. De lo demás que se buscó, nada encaja o aporta; cada descarte tiene su porqué en "Búsqueda de
-  mejoras en la nube".
+- **Mejorado:** el arranque sin internet (el primer punto). De lo demás que se buscó, nada encaja o aporta; cada
+  descarte tiene su porqué en "Búsqueda de mejoras en la nube".
 - **Examinado y descartado:** la estrategia "noise area" en el SPY, publicada en 2024: en 2024-2026 no gana ni antes
   de costes y con los nuestros pierde la mitad de la cuenta.
 - **Explicado, sin tocar:** por qué la cuenta 2 no opera. En vivo votan seis bots pero dos casi siempre se abstienen,
   y eso sube el listón respecto a las simulaciones.
-- **Lo que hace falta del usuario:** los pasos de los avisos en su PC (pregunta 9: la app ntfy y `NTFY_TOPIC` en el
-  `.env`; si quiere, la cuenta de healthchecks.io) y la pregunta 10 (cuenta gratuita de datos) de "Esperando
-  respuesta", además de las que ya estaban.
+- **Lo que hace falta del usuario:** las preguntas 9 (avisos al móvil y aviso si el PC se apaga) y 10 (cuenta gratuita
+  de datos) de "Esperando respuesta", además de las que ya estaban.
 - **No se pudo comprobar desde la nube:** lo que solo existe en Windows (el acceso directo de Inicio, que no se
   suspenda), Binance (responde 451 aquí), TopstepX real y nada que necesite claves.
 
@@ -131,13 +136,19 @@ perderse (le pasó a la cuenta 1, parada a 2,76 de su suelo).
    pierden ya antes de costes. Siguen activas hasta que diga otra cosa.
 8. ~~¿Poner el lanzador de la cuenta de fondeo en el inicio de Windows?~~ Contestó que sí el 26-12 y ya está puesto
    (ver "Vuelven solos al iniciar Windows").
-9. ~~¿Quiere avisos en el móvil?~~ Contestó "Sí, quiero avisos" el 27-12 y ya están en el código (ver "Avisos al
-   móvil (27-12)"). Le toca hacer en su PC los pasos de "Alertas" del `README.md`: instalar la app ntfy y poner
-   `NTFY_TOPIC` en su `.env`; y, si quiere que le avisen cuando el PC o el motor se caen, crear la cuenta gratuita de
-   healthchecks.io y poner `HEALTHCHECK_URL`.
+9. Hecho el 26-12 con ntfy (ver "Avisos al móvil con ntfy"). Era: ¿Quiere avisos en el móvil? Hoy el motor solo avisa si hay datos de Telegram o Discord en su `.env`. Dos opciones
+   nuevas, encontradas el 27-12: ntfy (gratis y sin cuenta: se instala la app y se elige un nombre de canal; habría que
+   añadirlo, son unas líneas) y healthchecks.io (gratis con cuenta, 20 comprobaciones): avisa por correo o al móvil
+   si el motor deja de dar señales de vida, también si el PC se apaga o se queda sin internet, que es lo único que el
+   propio PC no puede avisar.
 10. ¿Crea una cuenta gratuita de datos para exámenes más largos? Massive (antes Polygon) da dos años de velas de 1
    minuto a 5 peticiones por minuto; Alpaca, con una cuenta paper, da velas de acciones desde 2016 (sirve también
    para la pregunta 3). La clave se guarda en su `.env` o como secreto del entorno de la nube, nunca en el chat.
+11. ¿Pasar los bots a un repositorio privado? `Nickovid98/Ponytail` es público: la rama de trabajo (el código y este
+   archivo, con sus objetivos y límites) se puede leer desde fuera; las claves no, porque `.env` no va a git. Haría
+   falta que él cree un repositorio privado en github.com y dé acceso a la app de Claude; después se sube la historia
+   de `trading_system/` con `git subtree split`, y se cambian la dirección del instalador y estas notas. Una sesión
+   nueva en claude.ai/code empezaría ya en los bots, sin tener que traer la rama.
 
 ## Examen del bot de escenarios (19-11, escrito antes de ver ningún resultado)
 
@@ -820,8 +831,10 @@ propósito (y se deshizo la rotura). Fallos confirmados y arreglados:
    datos reales de NVDA, 19 de 66 velas de 1 h acababan después de que su bloque se diera por cerrado; cortando a y
    media, ninguna. En vivo, el bot de tendencia usaba hasta 30 minutos una vela a medias; en el backtest con reloj de
    5 minutos (las pruebas de acciones de 60 días) veía hasta 30 minutos de futuro; con reloj de 1 hora (las de dos
-   años) no veía el futuro, pero los bloques cambian, así que un backtest de acciones da ahora cifras algo
-   distintas. Ahora los bloques de 4 h de las acciones se cortan a y media en vivo y en el backtest
+   años) no veía el futuro y sus cifras no cambian: los bloques nuevos agrupan las mismas velas, que empiezan a y
+   media, y se dan por cerrados en el mismo control (corregido el 26-12: aquí ponía que cambiaban). Las de reloj de
+   5 minutos sí cambian: la fila "Acciones, 50 días, velas de 5 min" de la cuenta fondeada se calculó con ese futuro
+   en el bot de tendencia y no se ha repetido (ya perdía). Ahora los bloques de 4 h de las acciones se cortan a y media en vivo y en el backtest
    (`utils/exchange.py` `_stock_bars`, `backtest.py` `yahoo`); las divisas siguen en horas en punto.
    `selfcheck.py funded` (en vivo) y `fx` (backtest); detectan las dos roturas.
 
@@ -932,7 +945,8 @@ preinscripción (`range=730d` cuenta sesiones, no días): 728 sesiones con apert
 que el examen va del 21-02-2024 (tras 15 sesiones de cálculo: 14 para σ y 14 rendimientos para la volatilidad) al
 24-12-2026. Los dos primeros meses y medio coinciden con los datos del artículo, así que se da también el resultado
 desde mayo de 2024: no cambia nada. Quedaron fuera una sesión sin apertura (02-02-2026, empieza a las 13:30) y otra con
-una sola vela.
+una sola vela. La ventana preinscrita (diciembre de 2024 a diciembre de 2026) no se calculó aparte, y el script del
+examen se perdió con el contenedor de la nube: estas cifras no se pueden repetir ni auditar (revisión del 26-12).
 
 | Variante | Ops | Acierto | Neta media por op | t diario | Trimestres + | Total |
 |---|---|---|---|---|---|---|
@@ -955,27 +969,134 @@ velas de 1 minuto) no se ha examinado y no se propone: necesitaría datos con cu
 probar otra versión hasta que salga es justo lo que prohíbe el protocolo. El script no se guardó en el repositorio:
 la hipótesis quedó descartada y las reglas de arriba bastan para repetirlo.
 
-**Avisos al móvil (27-12).** El usuario contestó "Sí, quiero avisos". Además de Telegram y Discord, el motor avisa ahora
-por ntfy (gratis y sin cuenta: `NTFY_TOPIC` en el `.env` y la app ntfy en el móvil), y avisa también al encenderse y
-al apagarse desde la app; el aviso de encendido sirve para comprobar que llegan. Para enterarse de lo que el propio PC
-no puede avisar (PC apagado, sin internet o motor caído), el jefe manda un latido a healthchecks.io tras cada ciclo
-bueno, como mucho cada 5 minutos, y healthchecks.io avisa si deja de llegar (`HEALTHCHECK_URL`, cuenta gratuita). La
-app enseña ambos en "Qué tienes conectado".
-- Probado con el motor de verdad en la nube (copia aparte, datos de Alpaca, canal de ntfy.sh con nombre al azar y sin
-  datos del usuario). El aviso de apagado llegó. El de encendido lo rechazó ntfy.sh con 429, "cupo diario de mensajes
-  agotado": la salida a internet de la nube la comparten muchos, y el cupo sin cuenta (unos 250 mensajes al día por
-  visitante, según un resumen de su documentación) ya lo habían gastado otros. En el PC del usuario el cupo es solo
-  suyo, y el motor manda como mucho unas decenas al día. Por eso el registro dice ahora el código del error (429: cupo
-  agotado; 401 o 404: clave o dirección mal), nunca la dirección, que lleva la clave.
-- healthchecks.io contesta "200 OK (not found)" a una dirección que no existe, así que una mal copiada pasaría
-  inadvertida: el motor lo anota en su registro. Contra un servidor local que imita esa respuesta, el motor mandó el
-  latido tras su primer ciclo bueno, anotó el aviso y se apagó limpio. healthchecks.io de verdad no se ha probado:
-  hace falta su cuenta.
-- `selfcheck.py tokens_and_alerts` y `app` detectan las ocho roturas probadas: ntfy sin enviar si es el único destino,
-  ntfy fuera de los destinos, latido sin límite de frecuencia, un fallo que escribe la clave en el registro (dos
-  roturas distintas), el registro sin el código HTTP, la dirección desconocida sin avisar y el jefe sin dar
-  el latido.
-- Techo conocido: las dos apps comparten `.env`; con las dos abiertas, el latido de una tapa la caída de la otra.
+## En cualquier PC: memoria por OneDrive, mejoras al arrancar e instalador (26-12)
+
+**Qué pidió.** "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
+vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control".
+Hasta ahora todo dependía del PC viejo: los bots, su memoria y la sesión de Claude a la que escribía por Remote
+Control.
+
+**Qué se hizo.**
+- `utils/sync.py`. La base de datos viva se queda en el disco de cada PC (SQLite no aguanta que OneDrive la suba a
+  medio escribir). El motor deja en `SYNC_DIR` una copia coherente cada 10 minutos y al apagarse (copia de SQLite con
+  `backup`, en un solo archivo y sin el latido del motor), más una diaria de los últimos 7 días en `copias/`.
+  `Iniciar.bat` la trae antes de abrir la app si va más adelantada (la marca `sync:saved` viaja dentro de cada copia)
+  y guarda la memoria que sustituye en `<nombre>.antes-de-traer.db`.
+- Un PC a la vez: latido en `<nombre>.en_marcha.json` cada 2 minutos. Si otro PC tiene los bots encendidos (latido de
+  menos de 10 minutos), el lanzador lo dice y pregunta "Arrancar aqui de todas formas". También pregunta si no hay
+  memoria ni en el PC ni en la carpeta, en vez de empezar una cuenta nueva sin avisar.
+- Una copia nunca pisa otra más nueva que no conoce (la guardó otro PC): no sube nada, marca `sync:conflict` y la app
+  lo avisa en la barra lateral, donde también dice hace cuánto se guardó la última.
+- El lanzador de la cuenta de fondeo pone `SYNC_DIR=%OneDrive%\Ponytail` (sin OneDrive lo avisa y la memoria se queda
+  en el PC). `Iniciar.bat` hace `git pull --ff-only` al arrancar (sin red, sin Git o con cambios sin subir sigue con lo
+  que hay), vuelve a empezar por si la actualización lo cambió a él mismo e instala las librerías cuando cambia
+  `requirements.txt`.
+- `Instalar en este PC.bat` (copia en `OneDrive\Ponytail`): Git y Python con winget si faltan, clona la rama en
+  `%USERPROFILE%\Ponytail`, pone el acceso directo de Inicio y abre el lanzador.
+
+**Comprobado en el PC viejo.**
+- `selfcheck.py sync`: un PC guarda con el motor escribiendo y lo último aún en el `-wal`, otro la trae, el candado,
+  el latido viejo, el conflicto, una copia dañada, las copias diarias y los códigos de salida del lanzador. Falla al
+  romper a propósito el candado, la protección contra pisar una copia más nueva y la pregunta sin memoria.
+- El lanzador con copias de prueba que no abren la app: con la configuración de verdad no toca la memoria mientras el
+  motor está encendido; con otro PC encendido pregunta y respeta la S y la N; trae una copia (las 34 operaciones) y a
+  la segunda dice que está al día.
+- El instalador en una carpeta temporal clona solo la rama de los bots; winget está y encuentra `Git.Git` y
+  `Python.Python.3.12`.
+
+**Sin probar.** La instalación de Git y Python con winget en un PC que no los tenga, y el PC nuevo de verdad (OneDrive
+bajando la copia, el acceso directo, el motor). Una sesión en la nube (claude.ai/code) mejora el código y lo sube,
+pero no enciende los bots.
+
+**Revisión con varios agentes (26-12, 3 enfoques y 9 verificaciones).** Confirmó y se arregló: al iniciar sesión el
+lanzador podía decidir antes de que OneDrive bajara la copia nueva (ahora espera hasta 3 minutos desde el arranque
+de Windows y el motor se apaga solo si ve una copia más nueva de otro PC: `sync.stale`); un reloj adelantado podía
+pisar la memoria del otro PC (ahora se compara la marca entera, no qué hora es mayor); una memoria que nunca se
+compartió se sustituía sin preguntar (ahora pregunta, y lo sustituido se guarda con fecha); la pregunta del candado
+esperaba para siempre en la ventana minimizada (ahora vuelve a mirar sola cada 2 minutos), y un cambio en el lanzador
+de la cuenta de fondeo no valía hasta el arranque siguiente (ahora se actualiza antes de leer sus valores). Refutado:
+que al apagar Windows el motor muera sin la última copia. Quedan sin arreglar, por baja gravedad: el instalador no
+admite un paréntesis en la ruta ni comprueba la versión de Python. La rama de la nube se trajo después (párrafo
+siguiente).
+
+**Rama de la nube traída (26-12).** Con permiso del usuario ("Sí, revísalas") se trajo `claude/modest-goldberg-bdhgxl`
+(cuatro commits; qué trae, en "Resumen de la sesión en la nube"). Antes la revisaron varios agentes, con dos enfoques
+(el motor y la honradez del examen) y un verificador por fallo: los dos dicen que se puede fusionar, que los cuatro
+arreglos son correctos y no relajan ninguna regla de dinero, y que el examen se preinscribió antes de ver los datos.
+Confirmaron tres fallos, los tres arreglados al traerla (abajo). Sin verificar y de gravedad baja: un bloqueo 451 o
+403 del exchange al arrancar se toma por falta de red y se reintenta cada minuto sin decir el motivo (pendiente); la
+prueba de que un error de configuración sale al momento solo usaba SystemExit (ampliada con una clave mal puesta de
+ccxt y de TopstepX); la frase de los bloques de 4 h con reloj de 1 h estaba al revés, y el script del examen no está
+en el repositorio (corregido y anotado en sus apartados). Solo chocaban las notas de este archivo.
+
+Al juntarla con la memoria compartida apareció un hueco y se cerró: el motor de la nube espera a que
+vuelva la red al arrancar, pero el latido del candado empezaba después, así que a los 10 minutos sin red otro PC
+habría arrancado los bots sin preguntar. Ahora el latido y las copias corren desde que arranca el motor (`main.py`
+`main`), y un motor que se apaga no suelta un candado que ya tiene otro PC (`sync.beat`). `selfcheck.py sync` lo
+comprueba, y falla con cada una de las dos reglas rotas a propósito. TopstepX (futuros: dinero real si se activa)
+seguía dando a los bots la vela a medias (`includePartialBar`), así que el ORB podía entrar en una ruptura que aún
+podía deshacerse: ahora solo velas cerradas, como en cripto y en acciones, y `price()` sigue usando la vela de 1
+minuto en curso (`topstepx.py` `ohlcv`; `selfcheck.py topstepx`, que falla si se quita). Y quedaba un resto del
+arreglo de las velas sin terminar: la caché de velas (de 1 a 3 minutos) seguía dando, en los primeros minutos tras cada cierre, la última vela
+tal como estaba al pedirla, ya como cerrada, en cripto y en acciones. Ahora la caché caduca al cerrar la vela en curso
+(`exchange.until_close`, también en TopstepX); `selfcheck.py alpaca`, `funded` y `topstepx` lo comprueban y fallan
+si se quita.
+
+**Techo (ponytail).** El candado llega con el retraso de OneDrive: dos PCs que arrancan en el mismo minuto se cuelan, y
+entonces el que guarde después no sube nada y la app lo avisa. Las mejoras se cargan al abrir el lanzador, no mientras
+corre. La pregunta del lanzador espera a que alguien conteste, también al iniciar Windows.
+
+## Avisos al móvil con ntfy (26 y 27-12)
+
+**Qué pidió.** "Sí, prepáralos": avisos al móvil cuando los bots operen o se apaguen (pregunta 9).
+
+**Qué se hizo.** La app ntfy, gratis y sin cuenta. En la app, Ajustes → "Avisos al móvil" crea un canal al azar
+(`mesa-xxxx-xxxx-xxxx`, 60 bits) que se guarda en la base de datos (`kv` `notify:ntfy`), no en `.env` ni en git, y viaja
+con la memoria por OneDrive. Llegan los avisos que ya había (aperturas, cierres, kill switch, relevos, muertes de bots)
+y además "bots encendidos", "bots apagados", "el motor se cayó" (no vuelve a arrancar solo) y "los bots vuelven a dar
+señales" (`utils/notifier.py`, `main.py`). Si el PC se apaga o se queda sin internet avisa el propio ntfy: el motor
+deja programado un mensaje a 45 minutos y cada 30 lo anula (DELETE) y programa otro (`notifier.alive`); si deja de
+hacerlo, ntfy lo entrega. Un latido fallido se reintenta cada minuto, y al activar el canal se arma al momento. Al
+apagarse en orden avisa y anula el programado, solo si su aviso llegó; si se cae por un error, avisa y no lo anula.
+Ajustes enseña si el motor renovó el aviso y hace cuánto (`notify:beat`). "Probar" manda uno ahora y otro programado
+al minuto, y antes programa y anula un tercero con ❌, como hace cada latido: si el ❌ llega, anular no funciona.
+
+**Probado contra ntfy.sh de verdad (27-12, con un canal al azar y textos de prueba).** Otro mensaje programado con el
+mismo id (`X-Sequence-ID`) NO sustituye al anterior: llegaron los dos. La primera versión (23bf366) contaba con eso y
+habría mandado un falso "no dan señales" cada 10 minutos; no llegó a usarse, porque el canal no estaba activado. DELETE
+del id anula todos los programados con él, y uno programado después llega. Sin cuenta, ntfy.sh da 250 mensajes al día
+por conexión (`/v1/account`), la anulación cuenta como uno y guarda los mensajes 12 horas: un latido cada 30 minutos
+gasta 96 y deja sitio a los demás avisos (192 con las dos apps activadas).
+
+**Revisión con varios agentes (27-12, 3 enfoques y 6 verificaciones).** Confirmó y se arregló: la línea
+`NTFY_SERVER=` de la plantilla `.env.example`, que en un PC nuevo dejaba los avisos sin servidor; "Probar" no veía si
+el motor latía (ahora Ajustes lo enseña); una caída del motor se anunciaba como parada normal y anulaba el aviso, y
+tras un corte nunca llegaba el "ya vuelven". También, sin verificar pero arreglado: el aviso de apagado va antes de
+soltar el candado y con tiempos cortos, "Desactivar" no borra el canal si ntfy no confirma la anulación, y el latido
+arranca con el motor y no al conectar con el mercado. Un verificador refutó que "Probar" no detectaba el fallo de
+sustituir; la prueba real le quitó la razón.
+
+**Comprobado.** `selfcheck.py tokens_and_alerts`, con un ntfy falso: sin canal no se envía nada; con la línea vacía de
+la plantilla el servidor es ntfy.sh; lo grave va con más prioridad; el latido anula y luego programa, con su id y su
+retraso, y gasta como mucho 100 mensajes al día; tras tres horas sin latir avisa de que vuelven; "Probar" anula su ❌;
+al apagar en orden avisa, anula y olvida el latido; una caída avisa con 💥 y no anula; sin red, o si ntfy no confirma
+la anulación, no olvida el latido; el canal no llega al log; "Desactivar" se niega si no anuló, y el motor arma el aviso
+al activar el canal. Falla con cada una de esas ocho reglas rotas a propósito. La app, en una copia con `AppTest` y un
+ntfy falso local: activar, probar, el estado del latido y desactivar con y sin red.
+
+**Sin comprobar.** El móvil: que la app ntfy enseñe bien los avisos y que las anulaciones de cada latido no se vean
+(en iPhone, nada probado). Lo dirá "Probar" en el móvil del usuario.
+
+**Techo (ponytail).** El nombre del canal es la llave (quien lo sepa lee y publica) y ntfy.sh guarda los mensajes 12
+horas: los avisos solo llevan operaciones simuladas y el nombre del PC. El de "sin señales" llega entre 15 y 45 minutos
+después de que el motor deje de latir, y no salta si el motor late pero no tiene mercado (eso lo enseña la app). Con
+más de 250 mensajes en un día, ntfy.sh corta hasta el día siguiente: no se puede anular el programado y llega un falso
+"sin señales".
+
+**Apagón del 27-12.** A las 08:50 se cortó la red y hacia las 08:55 el PC se apagó de golpe (el motor no pudo cerrar en
+orden). Al volver, el lanzador esperó a OneDrive, trajo la memoria y arrancó solo a las 08:59, con el código de los
+avisos. El candado de OneDrive quedó lleno de ceros (Windows no llegó a escribirlo): `sync.holder` lo toma como "nadie"
+y el motor lo reescribió al arrancar. La copia de OneDrive y la memoria local pasaron la comprobación de integridad.
 
 ## Pendientes, por orden
 
@@ -987,24 +1108,12 @@ Los pendientes 1 y 5 solo se pueden comprobar en el ordenador del usuario; desde
 1b. **La cuenta de fondeo simulada en vivo.** Dejarla correr. Con pocas semanas no dice nada a favor ni en contra
    (regla 5 de "Investigar estrategias"); lo honesto es compararla con lo ya simulado, que perdió dinero. Mezcla
    cripto y acciones en una cuenta y no tiene un backtest igual.
-1c. **Lo hecho en la nube (27-12)**, en la rama `claude/modest-goldberg-bdhgxl`: cuatro fallos del motor arreglados,
-   el arranque sin red, los avisos al móvil y una estrategia examinada y descartada. Hecho cuando esa rama esté traída
-   a esta en el PC del usuario y la app de la cuenta de fondeo reiniciada, para que el motor use el código nuevo.
-   El 30-12 pidió "activa todo y deja que trabaja desde este mismo pc". Desde la nube no se pudo: ninguna carpeta de
-   su PC está compartida con las sesiones de la nube. Dos vías: compartir la carpeta del programa en la app de
-   escritorio de Claude (Configuración, Claude Code, Remote Control) y volver a pedirlo en la nube, o abrir en ese PC
-   una sesión de Claude (app de escritorio, pestaña Code) con la instrucción que se le dio: traer esta rama (o
-   clonarla si el programa no está), pasar `selfcheck.py`, reiniciar la app de la cuenta de fondeo, comprobar que
-   arranca sola al iniciar sesión, seguir 1d si es el PC nuevo (la memoria `trades_fondeo.db` la copia él del PC
-   viejo) y explicarle sus pasos para los avisos (1e).
-1d. **Pasar la plataforma al PC desde el que escribe el usuario (26-12).** Pidió: "necesito que desde el pc que te
-   estoy escribiendo se inicie tambien la plataforma, se pueda mejorar y hacer de todo mediante claude y demás
-   herramientas, ya que la computadora donde esta la sesion no sera usada". Pasos en el `README.md`, "Puesta en
-   marcha", "En otro PC"; la memoria de los bots es `trades_fondeo.db` (no va a GitHub). Hecho cuando en el PC nuevo el
-   motor arranque solo desde el acceso directo de Inicio, la cuenta siga donde estaba y una sesión de Claude trabaje
-   en esa carpeta. Entonces se apagan los bots del PC viejo y se borra su acceso directo de Inicio.
-1e. **Avisos al móvil (27-12).** Hechos en el código; faltan los pasos del usuario en su PC (pregunta 9). Hecho cuando
-   le llegue "▶️ Motor encendido" al móvil al reiniciar la app.
+1c. **En cualquier PC (26-12).** Pidió: "necesito que desde el pc que te estoy escribiendo se inicie tambien la
+   plataforma, se pueda mejorar y hacer de todo mediante claude y demás herramientas, ya que la computadora donde esta
+   la sesion no sera usada", y después "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
+   vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control". Hecho en el código (ver "En
+   cualquier PC"). Falta en el PC nuevo: abrir `OneDrive\Ponytail\Instalar en este PC.bat` y comprobar que el motor
+   arranca solo, que la cuenta sigue en la n.º 2 con su historia y que una sesión de Claude trabaja en esa carpeta.
 2. **Aclarar el objetivo** (respuesta 2) antes de tocar nada de estrategia.
 3. **Prueba de "acciones en juego"**, solo si el usuario la elige y aporta claves de una cuenta paper de Alpaca.
    Falta un cargador de velas de acciones de Alpaca (5 minutos, dos años o más, universo amplio) y elegir cada
@@ -1047,7 +1156,7 @@ siguientes, ninguna fue positiva en ninguno de los dos periodos. El bruto medio 
 | Acciones, 1 año, velas de 1 h, largos y cortos | 486 | −2.857 | 3 de 4 | −54 | 7 de 53 |
 | Acciones, 1 año, solo compras | 184 | −2.644 | 1 de 2 | −50 | 3 de 53 |
 | Acciones, 1 año, sin aprendizaje | 627 | −8.863 | 6 de 7 | −167 | 5 de 53 |
-| Acciones, 50 días, velas de 5 min | 161 | −5.536 | 4 de 5 | −692 | 0 de 8 |
+| Acciones, 50 días, velas de 5 min (un bot veía 30 min de futuro: arreglo 4 del 27-12) | 161 | −5.536 | 4 de 5 | −692 | 0 de 8 |
 | Cripto, 1 año, largos y cortos | 223 | −10.722 | 6 de 7 | −202 | 2 de 53 |
 | Cripto, 1 año, solo compras | 96 | −8.866 | 4 de 5 | −167 | 2 de 53 |
 | Cripto, 1 año, sin aprendizaje | 2.871 | −223.656 | 113 de 114 | −4.220 | 0 de 53 |
@@ -1115,8 +1224,7 @@ Comprobado en Linux, en la nube:
 - 27-12: el motor de verdad sin acceso al mercado (Binance responde 451 desde la nube) sigue vivo reintentando, con
   el latido al día y el aviso para la app, y se apaga limpio (código 0) con el botón de apagar o al cerrarse la app.
   Con datos reales de Alpaca, las velas de cripto acaban ya en una cerrada. El cierre total de TopstepX que sigue
-  tras un fallo, solo contra la API falsa. Los avisos: ntfy.sh de verdad (con el cupo compartido de la nube) y el
-  latido de healthchecks.io contra un servidor local que lo imita.
+  tras un fallo, solo contra la API falsa.
 - Las dos llamadas a Claude (bot Macro y diagnóstico de cada relevo), revisadas el 15-11 contra el SDK
   instalado (`anthropic` 2.8): salida estructurada con `messages.parse`, esfuerzo bajo, sin parámetros
   retirados, y una negativa o una respuesta cortada acaban en voto neutral o en la regla fija. Solo se han
@@ -1313,7 +1421,11 @@ del usuario.
       workflows de `.claude/workflows/`.
     - 26-12, "Sí, ponlo": el lanzador se abre solo al iniciar sesión en Windows y `Iniciar.bat` espera a que la app
       responda antes de abrir el navegador.
-22. **27-12, revisión del motor y búsqueda de mejoras en la nube.** La misma petición que el 21, relanzada en la
+22. **26-12, en cualquier PC.** "el pc se apagara, por lo que necesito poder correrlo en cualquier pc, y desde cualquier otro pc mejorar cada
+    vez más la plataforma, y poder hacer cosas con claude, por eso necesito que no sea Remote Control".
+    - La memoria de la cuenta viaja por OneDrive con candado de un PC a la vez (`utils/sync.py`, `selfcheck.py sync`).
+    - El lanzador trae de GitHub las mejoras al arrancar, y `Instalar en este PC.bat` monta la mesa en un PC nuevo.
+23. **27-12, revisión del motor y búsqueda de mejoras en la nube.** La misma petición que el 21, relanzada en la
     nube, en la rama `claude/modest-goldberg-bdhgxl`.
     - Cuatro fallos confirmados y arreglados, cada uno con su comprobación: el motor ya no se apaga si al arrancar no
       hay red, el cierre total de TopstepX no se para en el primer fallo y se repite, y los bots ya no usan velas sin
@@ -1322,8 +1434,12 @@ del usuario.
     - Examinada con el protocolo y descartada: "noise area" en el SPY (preinscrita en el commit fc3d954, aclarada en
       c242c0d antes de descargar los datos).
     - Preguntas nuevas para el usuario: avisos al móvil y cuentas gratuitas de datos (9 y 10).
-    - "Sí, quiero avisos": ntfy sin cuenta, aviso al encender y al apagar el motor y latido para healthchecks.io
-      (`utils/notifier.py`, pasos en "Alertas" del `README.md`).
-23. **30-12, "activa todo y deja que trabaja desde este mismo pc".** Desde la nube no se pudo entrar en su PC (ninguna
-    carpeta compartida con las sesiones de la nube); quedó la instrucción para una sesión de Claude en su PC
-    (Pendientes 1c).
+    - Revisada con varios agentes y traída a la rama de trabajo esa misma noche, con permiso del usuario; al juntarla
+      con la memoria compartida, el latido del candado pasa a correr también mientras el motor espera a la red; la
+      caché de velas caduca al cerrar la vela en curso, y TopstepX también da solo velas cerradas.
+24. **26-12, avisos al móvil.** "Sí, prepáralos".
+    - ntfy, gratis y sin cuenta: el canal se crea en la app y viaja con la memoria (`utils/notifier.py`).
+    - Aviso si los bots dejan de dar señales: un mensaje programado que el latido anula y vuelve a programar cada 30
+      minutos (en ntfy.sh sustituirlo con el mismo id no funciona: probado el 27-12).
+    - 27-12: revisados con varios agentes; arreglados el servidor vacío de la plantilla, la caída anunciada como
+      parada, el "ya vuelven" y el estado del latido en la app.

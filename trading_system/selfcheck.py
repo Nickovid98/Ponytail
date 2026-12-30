@@ -31,7 +31,7 @@ os.environ.update(
     TOTAL_LOSS_LIMIT_USD="500", DECISION_THRESHOLD="0.25", MIN_AGENTS="3", COOLDOWN_S="900",
     FEE_PCT="0.075", START_MODE="AUTO", NEWS_RSS_URLS="", ALPHAVANTAGE_API_KEY="prueba",
     ANTHROPIC_API_KEY="", ANTHROPIC_AUTH_TOKEN="", MACRO_EVENTS_FILE=os.path.join(TMP, "eventos.csv"),
-    PUBLIC_DATA_DIR=os.path.join(TMP, "public"))
+    PUBLIC_DATA_DIR=os.path.join(TMP, "public"), SYNC_DIR="")
 os.makedirs(os.path.join(TMP, "public"))
 with open(os.path.join(TMP, "public", "fomc.json"), "w") as _f:  # copia reciente del calendario: nada sale a la red
     _f.write('["2030-01-30"]')
@@ -404,28 +404,20 @@ def check_tokens_and_alerts():
     sent = []
 
     class Resp:
-        text = "OK"
-
         def raise_for_status(self):
             pass
 
-    real_requests = notifier.requests
     notifier.requests = types.SimpleNamespace(post=lambda url, json, timeout: sent.append((url, json)) or Resp())
     notifier.send("nada configurado")  # sin destinos no llama a nadie
     assert sent == []
-    config.NTFY_TOPIC = "bots-SECRETO"  # ntfy, sin cuenta: basta el nombre del canal
-    notifier.send("▶️ Motor encendido")
-    assert sent == [("https://ntfy.sh", {"topic": "bots-SECRETO", "message": "▶️ Motor encendido"})], sent
-    sent.clear()
     config.TELEGRAM_BOT_TOKEN, config.TELEGRAM_CHAT_ID = "123:SECRETO", "42"
     config.DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/1/SECRETO"
     notifier.send("💀 BOT_DEATH · SMC_Scalper_v1")
     assert sent[0] == ("https://api.telegram.org/bot123:SECRETO/sendMessage",
                        {"chat_id": "42", "text": "💀 BOT_DEATH · SMC_Scalper_v1"})
     assert sent[1] == (config.DISCORD_WEBHOOK_URL, {"content": "💀 BOT_DEATH · SMC_Scalper_v1"})
-    assert sent[2] == ("https://ntfy.sh", {"topic": "bots-SECRETO", "message": "💀 BOT_DEATH · SMC_Scalper_v1"})
 
-    def boom(url, json=None, timeout=None):  # como requests: el error lleva la URL, y la URL lleva la clave
+    def boom(url, json, timeout):
         raise ConnectionError(f"no se pudo conectar a {url}")
 
     records = []
@@ -434,35 +426,110 @@ def check_tokens_and_alerts():
     notifier.log.addHandler(handler)
     notifier.requests = types.SimpleNamespace(post=boom)
     notifier.send("aviso")  # un fallo de red no rompe nada...
-    assert len(records) == 3 and not any("SECRETO" in m for m in records), records  # ...ni filtra el token al log
+    assert len(records) == 2 and not any("SECRETO" in m for m in records), records  # ...ni filtra el token al log
+    config.TELEGRAM_BOT_TOKEN = config.TELEGRAM_CHAT_ID = config.DISCORD_WEBHOOK_URL = ""
+    # ntfy, al móvil y sin cuenta: el canal se activa en la app y vive en la base de datos, no en .env.
+    import re
+    import requests as real_requests
+    calls = []
 
-    def full(url, json=None, timeout=None):  # cupo agotado: requests da el código y, en el mensaje, la URL
-        raise real_requests.HTTPError(f"429 Client Error for url: {url}", response=types.SimpleNamespace(status_code=429))
+    def post(url, data=None, headers=None, timeout=None, json=None):
+        calls.append(("POST", url, data.decode("utf-8"), headers or {}))
+        return Resp()
 
-    notifier.requests = types.SimpleNamespace(post=full)
-    notifier.send("aviso")  # el registro dice por qué (429: cupo agotado), sin la URL
-    assert records[3:] == [f"Aviso por {n} no entregado (HTTPError 429)" for n in ("Telegram", "Discord", "ntfy")], records
-    config.TELEGRAM_BOT_TOKEN = config.TELEGRAM_CHAT_ID = config.DISCORD_WEBHOOK_URL = config.NTFY_TOPIC = ""
+    def delete(url, timeout=None):
+        calls.append(("DELETE", url, "", {}))
+        return Resp()
 
-    # Latido para healthchecks.io: solo con su dirección puesta, como mucho cada 5 minutos, y un fallo no filtra la clave.
-    pinged = []
-    notifier.requests = types.SimpleNamespace(get=lambda url, timeout: pinged.append(url) or Resp())
-    notifier._last_ping = 0.0
-    notifier.alive()
-    assert pinged == []
-    config.HEALTHCHECK_URL = "https://hc-ping.com/SECRETO"
-    notifier.alive()
-    notifier.alive()  # demasiado pronto: no repite
-    assert pinged == [config.HEALTHCHECK_URL] and len(records) == 6, (pinged, records)  # un latido bueno no anota nada
-    for get, said in ((boom, "no entregado (ConnectionError)"), (full, "no entregado (HTTPError 429)"),
-                      (lambda url, timeout: types.SimpleNamespace(raise_for_status=lambda: None, text="OK (not found)"),
-                       "no reconoce la dirección")):  # healthchecks.io contesta 200 aunque la dirección no exista
-        notifier._last_ping -= 301
-        notifier.requests = types.SimpleNamespace(get=get)
-        notifier.alive()
-        assert said in records[-1] and "SECRETO" not in records[-1], records
-    assert len(records) == 9, records
-    config.HEALTHCHECK_URL = ""
+    def down(url, data=None, headers=None, timeout=None, json=None):
+        raise ConnectionError(f"no se pudo conectar a {url}")
+
+    notifier.requests = types.SimpleNamespace(post=post, delete=delete)
+    db.del_state("notify:ntfy")
+    db.del_state("notify:beat")
+    notifier.send("sin canal")
+    notifier.alive("PC-A")
+    notifier.stopped("PC-A")
+    assert calls == [] and notifier.test() is False  # sin canal activado, nada
+    r = subprocess.run([sys.executable, "-c", "import config; print(config.NTFY_SERVER)"], cwd=config.ROOT,
+                       env=os.environ | {"NTFY_SERVER": ""}, capture_output=True, text=True)
+    assert r.stdout.strip() == "https://ntfy.sh", r  # la línea vacía de la plantilla .env no deja los avisos sin servidor
+    topic = notifier.new_topic()
+    assert re.fullmatch(r"mesa-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}", topic) and topic != notifier.new_topic()
+    db.set_state("notify:ntfy", {"topic": topic})
+    url = f"{config.NTFY_SERVER}/{topic}"
+    notifier.send("📈 LONG BTC/USDT:USDT")
+    notifier.send("🛑 KILL SWITCH · pérdida diaria")  # lo grave, con más prioridad
+    assert [(c[0], c[1], c[2], c[3]["Priority"]) for c in calls] == [
+        ("POST", url, "📈 LONG BTC/USDT:USDT", "3"), ("POST", url, "🛑 KILL SWITCH · pérdida diaria", "4")], calls
+    calls.clear()
+    # El latido. En ntfy.sh otro mensaje con el mismo id no sustituye a uno programado (llegan los dos): primero se anula
+    # el anterior y luego se programa el nuevo. Y con 250 mensajes al día sin cuenta, y la anulación contando, como
+    # mucho 100 al día.
+    notifier.alive("PC-A")
+    assert [c[:2] for c in calls] == [("DELETE", url + "/vida"), ("POST", url)] and "PC-A" in calls[1][2], calls
+    assert calls[1][3]["X-Sequence-ID"] == "vida" and calls[1][3]["X-Delay"] == notifier.LIFE_DELAY
+    assert time.time() - db.get_state("notify:beat")["ts"] < 5  # la app enseña cuándo latió
+    assert 2 * 86400 / notifier.LIFE_EVERY_S <= 100 and notifier.LIFE_DELAY_S > notifier.LIFE_EVERY_S
+    calls.clear()
+    db.set_state("notify:beat", {"ts": time.time() - 3 * 3600})  # tres horas sin latir: el de «sin señales» llegó
+    notifier.alive("PC-B")
+    assert len(calls) == 3 and "vuelven a dar señales" in calls[2][2] and "PC-B" in calls[2][2], calls
+    calls.clear()
+    assert notifier.test()  # «Probar»: uno ahora, y al minuto uno programado; antes otro se anula, como en cada latido
+    assert [(c[0], c[3].get("X-Sequence-ID"), c[3].get("X-Delay")) for c in calls] == [
+        ("POST", None, None), ("POST", "prueba-anulada", "1m"), ("DELETE", None, None), ("POST", "prueba", "1m")], calls
+    assert calls[2][1] == url + "/prueba-anulada"  # sin tocar el aviso de verdad
+    calls.clear()
+
+    async def stopping(once):  # el motor encendido un momento y apagado desde la app
+        await asyncio.sleep(0.3)
+
+    async def broken(once):  # el motor encendido un momento y caído por un error
+        await asyncio.sleep(0.3)
+        raise RuntimeError("fallo de prueba")
+
+    real_main = engine._main
+    try:
+        db.del_state("engine")
+        engine._main = stopping
+        asyncio.run(engine.main())  # avisa al encender, arma el de «sin señales», y al apagar avisa, lo anula y olvida
+        assert any("encendidos" in c[2] for c in calls) and any(c[3].get("X-Sequence-ID") == "vida" for c in calls)
+        assert [c[:2] for c in calls[-2:]] == [("POST", url), ("DELETE", url + "/vida")] and "apagados" in calls[-2][2]
+        assert db.get_state("notify:beat") is None, calls
+        calls.clear()
+        engine._main = broken
+        try:
+            asyncio.run(engine.main())
+            raise AssertionError("la caída debió salir")
+        except RuntimeError:
+            pass
+        # Una caída avisa y no anula el de «sin señales» (solo la anulación del latido), que llega si este no llega.
+        assert calls[-1][0] == "POST" and "💥" in calls[-1][2] and "RuntimeError" in calls[-1][2], calls
+        assert [c[0] for c in calls].count("DELETE") == 1 and db.get_state("notify:beat") is not None, calls
+    finally:
+        engine._main = real_main
+    calls.clear()
+    notifier.requests = types.SimpleNamespace(post=down, delete=down)
+    records.clear()
+    notifier.stopped("PC-A")  # sin red al apagarse: no se anula el programado, que llegará solo
+    assert calls == [] and records and not any(topic in m for m in records), records  # ni el canal (la llave) al log
+    assert db.get_state("notify:beat") is not None and notifier.quiet() is False  # «Desactivar» no borra si no anuló
+    notifier.requests = types.SimpleNamespace(post=post, delete=down)
+    notifier.stopped("PC-A")  # el aviso llega pero no se anula el programado: llegará igual, y el latido no se olvida
+    assert "apagados" in calls[-1][2] and db.get_state("notify:beat") is not None, calls
+    calls.clear()
+    notifier.requests = types.SimpleNamespace(post=post, delete=delete)
+
+    async def one_beat():  # el motor encendido arma el aviso al momento de activar el canal
+        beat = asyncio.create_task(engine.life_loop())
+        await asyncio.sleep(0.2)
+        beat.cancel()
+
+    asyncio.run(one_beat())
+    assert [c[0] for c in calls] == ["DELETE", "POST"] and calls[1][3]["X-Sequence-ID"] == "vida", calls
+    db.del_state("notify:ntfy")
+    db.del_state("notify:beat")
     notifier.requests = real_requests
 
 
@@ -792,20 +859,14 @@ async def check_app():
                     raise RuntimeError("sin mercado")
 
         db.set_state("ctl:engine", "stop")
-        pings, real_alive = [], notifier.alive
-        notifier.alive = lambda: pings.append(1)
-        try:
-            for broken, seen in ((True, "RuntimeError"), (False, None)):  # un ciclo roto se anota; uno bueno lo borra
-                ticker = Ticker()
-                ticker.broken = broken
-                try:
-                    await asyncio.wait_for(engine.boss_loop(ticker), 10)
-                    raise AssertionError("debió parar")
-                except engine.Stop:
-                    assert (db.get_state("boss:error") or {}).get("error") == seen
-                    assert len(pings) == (0 if broken else 1)  # el latido de healthchecks.io, solo tras un ciclo bueno
-        finally:
-            notifier.alive = real_alive
+        for broken, seen in ((True, "RuntimeError"), (False, None)):  # un ciclo roto se anota; uno bueno lo borra
+            ticker = Ticker()
+            ticker.broken = broken
+            try:
+                await asyncio.wait_for(engine.boss_loop(ticker), 10)
+                raise AssertionError("debió parar")
+            except engine.Stop:
+                assert (db.get_state("boss:error") or {}).get("error") == seen
         assert Ticker.n == 2  # cada vez terminó su ciclo y salió antes del siguiente
         db.set_state("engine", {"pid": 1, "ts": time.time()})
         try:
@@ -848,13 +909,16 @@ async def check_app():
             raise AssertionError("debió apagarse al pedirlo, sin esperar al mercado")
         except engine.Stop:
             db.del_state("ctl:engine")
-        for waits, nonet.exc in (((), engine.ccxt.NetworkError("sin red")), ((1,), SystemExit("símbolo desconocido"))):
+        from utils.topstepx import TopstepError
+        for waits, nonet.exc in (((), engine.ccxt.NetworkError("sin red")), ((1,), SystemExit("símbolo desconocido")),
+                                 ((1,), engine.ccxt.AuthenticationError("clave mal puesta")),
+                                 ((1,), TopstepError("credenciales rechazadas"))):
             t0 = time.time()
             try:
                 await engine.start_market(nonet, waits)  # --once (sin esperas) o fallo de configuración: sale ya
                 raise AssertionError("debió fallar")
-            except (engine.ccxt.NetworkError, SystemExit):
-                assert time.time() - t0 < 0.5
+            except (engine.ccxt.BaseError, SystemExit, TopstepError):
+                assert time.time() - t0 < 0.5, nonet.exc
         # KEEP_AWAKE: solo si se pide y solo en Windows, donde la petición se anula sola al acabar el hilo.
         keep, config.KEEP_AWAKE = config.KEEP_AWAKE, False
         assert engine.stay_awake() is False
@@ -1059,6 +1123,20 @@ async def check_alpaca():
         assert len(df) == 300 and df.ts.is_monotonic_increasing and df.ts.is_unique
         # Llega hasta el presente (no se queda en la 1.ª página) pero sin la vela en curso, como el backtest.
         assert 300_000 <= now - df.ts.iloc[-1].timestamp() * 1000 < 600_000, now - df.ts.iloc[-1].timestamp() * 1000
+        # La caché no dura más allá del cierre de la vela en curso (aquí cierra dentro de 20 s): al cerrar se piden
+        # otra vez y la vela llega entera, no como estaba al pedirla.
+        last = m.ex.milliseconds() - 280_000
+
+        async def closing(symbol, tf, since=None, limit=None):
+            return [[last - 300_000 * k, 1, 2, 0.5, 1.5, 9] for k in reversed(range(limit))]
+
+        m.ex.fetch_ohlcv, ttls, real_set = closing, [], cache_manager.cache_set
+        cache_manager.cache_set = lambda key, rows, ttl: (ttls.append(ttl), real_set(key, rows, ttl))
+        try:
+            await m.ohlcv("ETH/USD", "5m", 10)
+        finally:
+            cache_manager.cache_set = real_set
+        assert ttls and 0 < ttls[-1] <= 21, ttls
         await m.close()
     finally:
         config.EXCHANGE_ID, config.SYMBOLS, config.EXCHANGE_API_KEY = old
@@ -1216,6 +1294,19 @@ async def check_topstepx():
     assert list(df.columns) == ["ts", "open", "high", "low", "close", "volume"] and len(df) == 20 and s["n"] == 2
     assert df.ts.is_monotonic_increasing and df.close.iloc[-1] == 20029
     assert await market.price("MNQ") == 20029.0
+    # Solo velas cerradas: la que va a medias (la API la manda con includePartialBar, y price() la usa) no vota, y la
+    # caché no dura más allá de su cierre (aquí, dentro de 20 s).
+    now = dt.datetime.now(dt.timezone.utc)
+    s["bars"].append({"t": (now - dt.timedelta(minutes=14, seconds=40)).replace(microsecond=0).isoformat(), "o": 20000, "h": 20090,
+                      "l": 19990, "c": 20050, "v": 5})
+    ttls, real_set = [], cache_manager.cache_set
+    cache_manager.cache_set = lambda key, rows, ttl: (ttls.append(ttl), real_set(key, rows, ttl))
+    try:
+        df = await market.ohlcv("MNQ", "15m", 21)
+    finally:
+        cache_manager.cache_set = real_set
+        s["bars"].pop()
+    assert df.close.iloc[-1] == 20029 and 20050 not in set(df.close) and 0 < ttls[-1] <= 21, (df.tail(2), ttls)
     s["busy"] = True
     try:
         await api.post("/api/Account/search")
@@ -1644,7 +1735,7 @@ async def _check_funded():
         half = 1800 if symbol == "MEDIA" else 0  # las velas de 1 h de una acción de verdad empiezan a y media
         return 200, {"chart": {"result": [{"meta": {"regularMarketPrice": 109.5},
                                            # 10 velas cerradas de 1 h y la que está en curso (empezó hace un minuto)
-                                           "timestamp": [base - half + 3600 * i for i in range(10)] + [int(time.time()) - 60],
+                                           "timestamp": [base - half + 3600 * i for i in range(10)] + [int(time.time()) - (3580 if symbol == "CIERRA" else 60)],
                                            "indicators": {"quote": [{
                                                "open": closes, "close": closes, "volume": [1000] * 11,
                                                "high": [c and c + 1 for c in closes], "low": [c and c - 1 for c in closes]}]}}]}}
@@ -1664,6 +1755,14 @@ async def _check_funded():
         # cerrado a las 16:00 llevaba dentro la vela de las 15:30 sin terminar (y en el backtest, su futuro).
         h4 = await m.ohlcv("MEDIA", "4h", 300)
         assert len(h4) and (h4.ts.dt.minute == 30).all(), h4
+        # La caché no dura más allá del cierre de la vela en curso: al cerrar se pide otra vez y llega entera.
+        ttls, real_set = [], exchange.cache.cache_set
+        exchange.cache.cache_set = lambda key, rows, ttl: (ttls.append(ttl), real_set(key, rows, ttl))
+        try:
+            await m.ohlcv("CIERRA", "1h", 5)  # su vela en curso cierra dentro de 20 s
+        finally:
+            exchange.cache.cache_set = real_set
+        assert ttls and 0 < ttls[-1] <= 21, ttls
         assert await m.price("NVDA") == 109.5 and calls[-1] == ("NVDA", "1d", "1d")
         for bad in ("ZZZZ", "LENTO", "RARO", "SINPRECIO"):
             for ask in (m.ohlcv(bad, "5m", 10), m.price(bad)):
@@ -2737,11 +2836,160 @@ def check_prop():
     assert ok and abs(net - (0.9 * 750 - 30 - (49 + 149 + 14.5))) < 1e-9, net
 
 
+def check_sync():
+    """utils/sync.py: la memoria de los bots pasa de un PC a otro por una carpeta sincronizada (OneDrive) sin perderse
+    ni pisarse, y el lanzador no la arranca en dos PCs a la vez, ni empieza de cero, sin preguntar."""
+    import sqlite3
+    from utils import sync
+    root = pathlib.Path(TMP) / "sync"
+    cloud, a, b = root / "OneDrive", root / "pc_a" / "bots.db", root / "pc_b" / "bots.db"
+    for path in (a, b):
+        path.parent.mkdir(parents=True)
+
+    def ops(path):  # operaciones que lleva una memoria
+        con = sqlite3.connect(path)
+        try:
+            return con.execute("SELECT count(*) FROM ops").fetchone()[0]
+        finally:
+            con.close()
+
+    def kv(path, key):
+        con = sqlite3.connect(path)
+        try:
+            row = con.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+            return json.loads(row[0]) if row else None
+        finally:
+            con.close()
+
+    def pc(name, fn, *args, **kw):  # cada PC tiene su nombre
+        sync.PC = name
+        return fn(*args, **kw)
+
+    real_pc = sync.PC
+    try:
+        assert config.SYNC_DIR == "" and sync.save(a, "") is None and sync.restore(a, "")[0] == 0  # sin carpeta, nada
+        # Sin copia ni memoria en el PC no se empieza una cuenta nueva sin preguntar; forzado, sí.
+        assert pc("A", sync.restore, a, cloud)[0] == 3 and not a.exists()
+        assert pc("A", sync.restore, a, cloud, force=True)[0] == 0
+        # A trabaja con su base de datos en WAL (lo último aún en el -wal) y guarda con el motor encendido:
+        # la copia es un solo archivo, completo y sin el latido del motor.
+        live = sqlite3.connect(a, isolation_level=None)
+        live.execute("PRAGMA journal_mode=WAL")
+        live.execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)")
+        live.execute("CREATE TABLE ops(n INTEGER)")
+        live.executemany("INSERT INTO ops VALUES(?)", [(i,) for i in range(5)])
+        live.execute("INSERT INTO kv VALUES('engine', ?)", (json.dumps({"pid": 1, "ts": time.time()}),))
+        snap = pc("A", sync.save, a, cloud)
+        assert snap == cloud / "bots.db" and ops(snap) == 5 and kv(snap, "engine") is None
+        assert not (cloud / "bots.db-wal").exists() and not list(cloud.glob("*.guardando"))
+        con = sqlite3.connect(snap)
+        assert con.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+        con.close()
+        assert len(list((cloud / "copias").glob("bots.*.db"))) == 1
+        assert "encendido en este PC" in pc("A", sync.restore, a, cloud)[1]  # con su motor encendido no se toca
+        live.execute("DELETE FROM kv WHERE key='engine'")
+        live.close()
+        # Con los bots encendidos en A, B no arranca sin preguntar (2); forzado, trae la memoria de A.
+        pc("A", sync.beat, "encendido", a, cloud)
+        code, msg = pc("B", sync.restore, b, cloud)
+        assert code == 2 and "«A»" in msg and not b.exists(), msg
+        assert pc("A", sync.restore, a, cloud)[0] == 0  # su propio latido no le para
+        assert pc("B", sync.restore, b, cloud, force=True)[0] == 0 and ops(b) == 5
+        assert pc("B", sync.restore, b, cloud, force=True) == (0, "La memoria de este PC está al día.")
+        pc("B", sync.beat, "encendido", b, cloud)  # B arrancó forzado: A, al apagarse, no le quita el candado
+        pc("A", sync.beat, "apagado", a, cloud)
+        assert pc("C", sync.holder, b, cloud)["pc"] == "B"
+        # Apagados en A, o con un latido viejo (A se apagó sin avisar), B arranca sin preguntar.
+        pc("A", sync.beat, "apagado", a, cloud)
+        assert pc("B", sync.holder, b, cloud) is None
+        pc("A", sync.beat, "encendido", a, cloud)
+        lock = cloud / "bots.en_marcha.json"
+        lock.write_text(json.dumps({**json.loads(lock.read_text()), "ts": time.time() - sync.STALE_S - 1}))
+        assert pc("B", sync.holder, b, cloud) is None and pc("B", sync.restore, b, cloud)[0] == 0
+        # B opera y guarda. A, que no conoce esa copia, no la pisa (sync:conflict, la app lo avisa); al arrancar otra
+        # vez la trae y guarda la suya en bots.antes-de-traer.db.
+        con = sqlite3.connect(b, isolation_level=None)
+        con.executemany("INSERT INTO ops VALUES(?)", [(i,) for i in range(3)])
+        con.close()
+        real_time = sync.time.time
+        sync.time.time = lambda: real_time() - 3600  # el reloj de B va una hora atrasado: no puede contar quién es mayor
+        try:
+            assert pc("B", sync.save, b, cloud) == snap and ops(snap) == 8
+        finally:
+            sync.time.time = real_time
+        assert pc("A", sync.save, a, cloud) is None and ops(snap) == 8 and kv(a, "sync:conflict")["pc"] == "B"
+        assert pc("A", sync.stale, a, cloud)["pc"] == "B"  # el motor de A se apagaría
+        assert pc("A", sync.restore, a, cloud)[0] == 0 and ops(a) == 8 and kv(a, "sync:conflict") is None
+        assert ops(max(a.parent.glob("bots.antes-de-traer.*.db"))) == 5 and pc("A", sync.stale, a, cloud) is None
+        assert pc("A", sync.save, a, cloud) == snap and kv(a, "sync:conflict") is None  # ya al día, guarda
+        # Una copia dañada no sustituye a la memoria del PC, y sin memoria en el PC se pregunta; al guardar se
+        # cambia por una sana.
+        snap.write_bytes(b"esto no es una base de datos " * 200)
+        code, msg = pc("A", sync.restore, a, cloud)
+        assert code == 0 and "no se puede leer" in msg and ops(a) == 8, msg
+        assert pc("C", sync.restore, root / "pc_c" / "bots.db", cloud)[0] == 3
+        assert pc("A", sync.save, a, cloud) == snap and ops(snap) == 8
+        # Una memoria que nunca se compartió no se sustituye sin preguntar; forzado, se trae y la suya queda aparte.
+        x = root / "pc_x" / "bots.db"
+        x.parent.mkdir()
+        con = sqlite3.connect(x, isolation_level=None)
+        con.execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("CREATE TABLE ops(n INTEGER)")
+        con.execute("INSERT INTO ops VALUES(1)")
+        con.close()
+        code, msg = pc("X", sync.restore, x, cloud)
+        assert code == 3 and "nunca se guardó" in msg and ops(x) == 1, msg
+        assert pc("X", sync.restore, x, cloud, force=True)[0] == 0 and ops(x) == 8
+        assert ops(next(x.parent.glob("bots.antes-de-traer.*.db"))) == 1
+        # De las copias diarias quedan las 7 últimas.
+        for day in range(10):
+            (cloud / "copias" / f"bots.2020-01-{day + 10}.db").write_bytes(b"x")
+        pc("A", sync.save, a, cloud)
+        assert len(list((cloud / "copias").glob("bots.*.db"))) == sync.DAILY_KEEP
+        # El motor da el latido del candado desde que arranca, también mientras espera al mercado sin red (si no, a
+        # los 10 minutos otro PC arrancaría los bots sin preguntar), y al apagarse deja su copia y lo suelta.
+        motor = root / "OneDrive_motor"
+        own = motor / f"{pathlib.Path(config.DB_PATH).stem}.en_marcha.json"
+
+        async def waiting(once):  # _main esperando al mercado hasta que le piden apagarse
+            while db.get_state("ctl:engine") != "stop":
+                await asyncio.sleep(0.05)
+
+        async def engine_waiting():
+            run, beats = asyncio.create_task(engine.main()), []
+            for _ in range(2):
+                await asyncio.sleep(0.4)
+                beats.append(json.loads(own.read_text())["ts"])
+            db.set_state("ctl:engine", "stop")
+            await run
+            return beats
+
+        real = engine._main, sync.BEAT_EVERY_S, config.SYNC_DIR
+        engine._main, sync.BEAT_EVERY_S, config.SYNC_DIR, sync.PC = waiting, 0.1, str(motor), "A"
+        try:
+            db.del_state("engine")
+            first, second = asyncio.run(engine_waiting())
+        finally:
+            engine._main, sync.BEAT_EVERY_S, config.SYNC_DIR = real
+        assert second > first, "sin latido mientras espera al mercado"
+        assert json.loads(own.read_text())["estado"] == "apagado" and (motor / pathlib.Path(config.DB_PATH).name).exists()
+    finally:
+        sync.PC = real_pc
+    # El lanzador: el código de salida decide si pregunta (2 o 3) antes de arrancar.
+    env = os.environ | {"SYNC_DIR": str(root / "vacia"), "DB_PATH": str(root / "pc_d" / "bots.db"),
+                        "PYTHONIOENCODING": "utf-8"}
+    run = lambda *extra: subprocess.run([sys.executable, "-m", "utils.sync", "traer", *extra], cwd=config.ROOT,
+                                        env=env, capture_output=True, encoding="utf-8")
+    first = run()
+    assert first.returncode == 3 and "cuenta nueva" in first.stdout, first
+    assert run("--forzar").returncode == 0
+
+
 if __name__ == "__main__":
     checks = [check_cache, check_risk, check_agents, check_boss_decision, check_lifecycle, check_evolution,
               check_tokens_and_alerts, check_ccxt_broker, check_macro, check_optimizer, check_app, check_orb,
               check_backtest, check_alpaca, check_topstepx, check_funded, check_fx, check_scenarios, check_public,
-              check_prop]
+              check_prop, check_sync]
     names = [c.__name__[6:] for c in checks]
     wanted = set(sys.argv[1:])  # sin argumentos, todas; `selfcheck.py optimizer app` ejecuta solo esas dos
     if wanted - set(names):
@@ -2772,5 +3020,6 @@ if __name__ == "__main__":
               "(muerte, mutación, persistencia), tokens, alertas, broker CCXT, macro, recompensas y optimizador, "
               "controles de la app, ORB, backtest con validación fuera de muestra, datos de Alpaca, TopstepX "
               "(API falsa local, kill switch, sesión y frecuencia), acciones y divisas con Yahoo, cuenta de fondeo simulada, "
-              "bot de escenarios "
-              "y datos públicos (SEC, Reserva Federal, BLS) con su laboratorio y las reglas de las cuentas de fondeo reales")
+              "bot de escenarios, "
+              "datos públicos (SEC, Reserva Federal, BLS) con su laboratorio, las reglas de las cuentas de fondeo reales "
+              "y la memoria compartida entre PCs")

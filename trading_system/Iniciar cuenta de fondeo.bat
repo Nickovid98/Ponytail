@@ -1,5 +1,14 @@
 @echo off
 setlocal
+rem Primero las mejoras de GitHub y volver a empezar, para que un cambio en este archivo valga ya en este arranque
+rem (Iniciar.bat ve BOTS_AL_DIA y no lo repite).
+if not defined BOTS_AL_DIA (
+  set "BOTS_AL_DIA=1"
+  set "GIT_TERMINAL_PROMPT=0"
+  set "GCM_INTERACTIVE=never"
+  where git >nul 2>nul && (git -C "%~dp0." pull --ff-only --quiet || echo No se pudo traer la ultima version de GitHub: se arranca con la de este PC.)
+  "%~f0"
+)
 rem Cuenta de fondeo SIMULADA: 50.000 USD con cripto, acciones de EE. UU. y divisas (euro, libra y yen contra
 rem el dolar), en largo y en corto.
 rem Precios reales y ninguna orden sale de este equipo. Estos valores mandan sobre .env solo en esta ventana.
@@ -45,4 +54,9 @@ set "APP_PORT=8502"
 set "ENGINE_AUTOSTART=True"
 set "KEEP_AWAKE=True"
 set "APP_TITLE=Mesa de bots - cuenta de fondeo"
-call "%~dp0Iniciar.bat"
+rem La memoria de los bots viaja entre tus PCs por OneDrive (utils/sync.py): una copia cada 10 minutos y al apagarse,
+rem y el lanzador la trae al arrancar en otro PC. Sin OneDrive, la memoria se queda en este PC.
+if defined OneDrive set "SYNC_DIR=%OneDrive%\Ponytail"
+if not defined OneDrive echo Aviso: OneDrive no esta configurado en este PC, asi que la memoria de los bots no se compartira con tus otros PCs.
+rem En la misma linea que la llamada: si la actualizacion cambia este archivo, Windows no sigue leyendo uno distinto.
+call "%~dp0Iniciar.bat" & exit /b

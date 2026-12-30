@@ -18,7 +18,7 @@ import requests
 import config
 from utils import cache_manager as cache
 from utils import risk_manager as risk
-from utils.exchange import PaperBroker
+from utils.exchange import PaperBroker, until_close
 
 log = logging.getLogger("topstepx")
 LIMIT, MARKET, STOP = 1, 2, 4  # OrderType de ProjectX
@@ -128,15 +128,18 @@ class TopstepMarket:
         return [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in data.get("bars") or []]
 
     async def ohlcv(self, symbol: str, tf: str, limit: int = 300) -> pd.DataFrame:
-        key = f"tsx:{symbol}:{tf}:{limit}"
+        key, sec = f"tsx:{symbol}:{tf}:{limit}", int(tf[:-1]) * _SECONDS[tf[-1]]
         rows = cache.cache_get(key)
         if rows is None:
-            sec = int(tf[:-1]) * _SECONDS[tf[-1]]
             # El mercado cierra a diario y el fin de semana: se pide una ventana holgada y se recorta.
             rows = await self._bars(symbol, tf, limit * sec * 1.6 + 3 * 86400)
-            cache.cache_set(key, rows, cache.window(sec / 4))
+            last = pd.to_datetime([r[0] for r in rows], utc=True).max().timestamp() if rows else None
+            cache.cache_set(key, rows, until_close(last, sec, cache.window(sec / 4)))
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df.ts, utc=True)
+        # Solo velas cerradas, como en cripto, en acciones y en el backtest: la que va a medias (includePartialBar,
+        # que price() sí necesita) no vota; con ella el ORB entraba en una ruptura que aún podía deshacerse.
+        df = df[df.ts + pd.Timedelta(seconds=sec) <= pd.Timestamp.now(tz="UTC")]
         return df.sort_values("ts").tail(limit).reset_index(drop=True)
 
     async def price(self, symbol: str) -> float:

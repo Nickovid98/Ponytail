@@ -47,24 +47,39 @@ python main.py                   #    (o el motor suelto, sin app, en una termin
 Por defecto `PAPER_TRADING=True`: precios reales, órdenes simuladas y **ninguna
 clave necesaria**. Empieza ahí.
 
-**En otro PC.** El código está en GitHub (repositorio `Nickovid98/Ponytail`, rama
-`claude/alpha-vantage-mcp-connection-xpwtx6`, carpeta `trading_system/`). Lo que no
-está es lo propio de cada equipo:
+**En cualquier PC.** El código está en GitHub (repositorio `Nickovid98/Ponytail`, rama
+`claude/alpha-vantage-mcp-connection-xpwtx6`, carpeta `trading_system/`) y la memoria
+de la cuenta de fondeo viaja por OneDrive, así que la mesa funciona en el PC que
+quieras:
 
-1. Instala la app de escritorio de Claude (claude.ai/download), Git y Python 3.11 o
-   superior (marca «Add python.exe to PATH»).
-2. Clona la rama: `git clone -b claude/alpha-vantage-mcp-connection-xpwtx6
-   https://github.com/Nickovid98/Ponytail.git`
-3. Con los bots del PC viejo apagados (si los dos corren a la vez, cada uno lleva su
-   propia cuenta), copia a `trading_system/` la memoria de los bots, que no va a
-   GitHub a propósito: `trades_fondeo.db` (la cuenta de fondeo, sus relevos y lo que
-   aprendieron los bots), `trades.db` si existe, y `.env` si le pusiste claves. Sirve
-   OneDrive o un USB.
-4. Doble clic en `Iniciar cuenta de fondeo.bat` (la primera vez tarda unos minutos).
-5. Para que arranque al iniciar sesión, pon un acceso directo al lanzador en la
-   carpeta Inicio (Win+R y escribe `shell:startup`).
-6. En la app de Claude, pestaña Code, abre la carpeta `trading_system`: desde ahí
-   Claude la mejora y la maneja.
+1. **Instalar, una vez por PC.** Abre la carpeta `OneDrive\Ponytail` y haz doble clic en
+   `Instalar en este PC.bat` (también está en `trading_system/`). Instala Git y Python
+   si faltan (entonces pide abrirlo otra vez), descarga el código en
+   `C:\Users\<tú>\Ponytail`, lo pone a arrancar al iniciar sesión y abre la app.
+2. **La memoria** (la cuenta, sus relevos y lo que aprendieron los bots) está en
+   `trades_fondeo.db` de cada PC, fuera de GitHub a propósito. El motor deja una copia
+   en `OneDrive\Ponytail` cada 10 minutos y al apagarse, más una por día de la última
+   semana en `copias/`, y el lanzador trae la más reciente al arrancar.
+3. **Un PC a la vez.** Si los bots están encendidos en otro PC, el lanzador lo dice y
+   pregunta antes de arrancar: si no, cada PC llevaría su propia cuenta. Un PC que se
+   apagó sin avisar deja de contar a los 10 minutos.
+4. **Mejoras.** Cada vez que arranca, el lanzador trae de GitHub lo que se haya subido
+   a la rama de arriba. Una sesión en la nube sube a su propia rama: pide a Claude que la
+   fusione cuando la hayas revisado.
+   Para cambiar de PC, cierra la ventana de los bots en el viejo (deja la última copia y
+   suelta el candado) y abre el lanzador en el nuevo.
+5. **Claude, sin depender de otro PC.** En la app de Claude, pestaña Code, abre la
+   carpeta `trading_system` del PC en el que estés; o desde cualquier navegador, en
+   claude.ai/code, con el repositorio y la rama de arriba (una sesión en la nube mejora
+   el código y lo sube, pero no enciende los bots).
+
+**Avisos al móvil.** En la app de la cuenta de fondeo, pestaña Ajustes, pulsa "Activar avisos al móvil". Instala la
+app gratuita ntfy en el móvil, pulsa + y escribe el canal que te enseña. Te avisa de cada operación, del kill switch,
+de los relevos, de cuándo se encienden, se apagan o se cae el motor y, si el PC se apaga o se queda sin internet, en
+menos de 45 minutos (y de cuándo vuelven). Pulsa "Probar" y mira en Ajustes que el motor "renovó el aviso". El nombre
+del canal es como una contraseña: no lo compartas.
+
+Tu `.env` no viaja: si le pusiste claves, cópialo tú a mano.
 
 ## Configuración (`.env`)
 
@@ -75,8 +90,6 @@ está es lo propio de cada equipo:
 | `ANTHROPIC_API_KEY` | Que Claude evalúe titulares y haga los post-mortem | No |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Alertas por Telegram | No |
 | `DISCORD_WEBHOOK_URL` | Alertas por Discord | No |
-| `NTFY_TOPIC` | Alertas al móvil con ntfy, sin cuenta | No |
-| `HEALTHCHECK_URL` | Aviso si el motor o el PC se caen (healthchecks.io) | No |
 | `ALPHAVANTAGE_API_KEY` | Noticias con puntuación de sentimiento | No |
 
 `.env` está en `.gitignore`. No lo subas a ningún repositorio.
@@ -215,46 +228,9 @@ Vantage da 25 peticiones al día, así que se reparten a lo largo de 24 horas. E
 
 ## Alertas (`utils/notifier.py`)
 
-Con ntfy, Telegram o Discord configurados, llega un mensaje cuando el motor se
-enciende o se apaga desde la app, cuando se abre o se cierra una posición (con su
-PnL neto), con el kill switch, cuando una cuenta de fondeo se da por perdida y en
-cada `BOT_DEATH` y `REBIRTH`. Los envíos van en segundo plano: si el servicio
-falla, el motor no se entera.
-
-**ntfy, lo más sencillo (gratis y sin cuenta):**
-1. Instala la app ntfy en el móvil (Android o iPhone).
-2. En la app pulsa "+" y suscríbete a un canal con un nombre difícil de adivinar,
-   por ejemplo `bots-` seguido de 12 letras y números al azar: quien sepa el
-   nombre puede leer los avisos.
-3. En el archivo `.env` de esta carpeta añade la línea `NTFY_TOPIC=` con ese mismo
-   nombre, guarda y reinicia la app. Al arrancar el motor llega "▶️ Motor
-   encendido": así sabes que funciona.
-
-ntfy.sh sin cuenta admite unos 250 mensajes al día; este motor manda como mucho
-unas decenas.
-
-**Aviso si el motor o el PC se caen (healthchecks.io, cuenta gratuita).** Los
-avisos de arriba los manda el propio motor, así que nadie avisa si el PC se
-apaga, se queda sin internet o el motor se cae. Para eso:
-1. Crea una cuenta en healthchecks.io y una comprobación ("Add Check") con
-   periodo ("Period") de 5 minutos y margen ("Grace") de 15 minutos.
-2. Copia su dirección de latido (empieza por `https://hc-ping.com/`) en el `.env`
-   como `HEALTHCHECK_URL=` y reinicia la app.
-3. En "Integrations" elige cómo te avisa: por correo viene puesto; también hay
-   ntfy, Telegram y otros.
-
-El motor manda el latido tras cada ciclo bueno del jefe, como mucho cada 5
-minutos: a los pocos minutos de encenderlo, la comprobación sale en verde ("up")
-en healthchecks.io. Si apagas el motor o el PC a propósito, te avisará igual:
-pausa la comprobación mientras tanto.
-
-Si un aviso no llega, el registro del motor (en la cuenta de fondeo,
-`data/motor_trades_fondeo.txt`) dice por qué, sin enseñar la clave: `HTTPError
-429` es el cupo del día agotado; `401` o `404`, una clave o una dirección mal
-copiada; y "healthchecks.io no reconoce la dirección", que `HEALTHCHECK_URL` está
-mal copiada (healthchecks.io no da error en ese caso). Las dos apps, la tuya y la
-de la cuenta de fondeo, leen el mismo `.env`: con las dos abiertas, sus avisos
-llegan al mismo canal y el latido de una tapa la caída de la otra.
+Con Telegram o Discord configurados, llega un mensaje cuando se abre o se cierra
+una posición (con su PnL neto) y en cada `BOT_DEATH` y `REBIRTH`. Los envíos van
+en segundo plano: si el servicio falla, el motor no se entera.
 
 Para Telegram: crea un bot con @BotFather, copia el token y obtén tu `chat_id`
 escribiéndole al bot y abriendo `https://api.telegram.org/bot<TOKEN>/getUpdates`.
@@ -663,7 +639,7 @@ utils/
   trade_logger.py        operaciones, árbol genealógico y bitácora de actividad en SQLite
   token_budget.py        JSON minificado y auditoría de tokens
   cache_manager.py       caché en disco (diskcache)
-  notifier.py            Telegram, Discord, ntfy y el latido de healthchecks.io
+  notifier.py            Telegram y Discord
   exchange.py            datos de mercado (CCXT), PaperBroker y CcxtBroker
   alpha_vantage.py       noticias: Alpha Vantage + RSS
   db.py                  conexión SQLite y estado compartido
